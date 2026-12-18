@@ -29,12 +29,17 @@ const ICO = {
   kleidung: '<path d="M6 2l-5 4 2 3 2-1v9h8V8l2 1 2-3-5-4q-3 3-6 0z" fill="#6b8fd4" stroke="#4a3020" stroke-width="1.5" stroke-linejoin="round"/>',
   wasser: '<path d="M9 2c3 5 5 7 5 10a5 5 0 0 1-10 0c0-3 2-5 5-10z" fill="#5fb3e6" stroke="#4a3020" stroke-width="1.6"/>',
   kapelle: '<path d="M4 17V9l5-4 5 4v8z" fill="#f6e7c8" stroke="#4a3020" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 5V1M7 2.5h4" stroke="#4a3020" stroke-width="1.5"/><path d="M7.5 17v-4a1.5 1.5 0 0 1 3 0v4" fill="#6b4426"/>',
+  hopfen: '<path d="M9 2v3" stroke="#4a3020" stroke-width="1.4"/><path d="M9 5c-4 0-5 3-5 5 0 3 2 6 5 7 3-1 5-4 5-7 0-2-1-5-5-5z" fill="#b6d36a" stroke="#4a3020" stroke-width="1.5"/><path d="M5 9h8M5.5 12.5h7" stroke="#6f9a3a" stroke-width="1.2"/>',
+  bier: '<path d="M3 5h9v11H3z" fill="#e7c15a" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 7h3v6h-3" fill="none" stroke="#4a3020" stroke-width="1.6"/><path d="M2.5 5c0-3 10-3 10 0" fill="#fff" stroke="#4a3020" stroke-width="1.4"/>',
+  taverne: '<path d="M3 5h9v11H3z" fill="#e7c15a" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 7h3v6h-3" fill="none" stroke="#4a3020" stroke-width="1.6"/><path d="M2.5 5c0-3 10-3 10 0" fill="#fff" stroke="#4a3020" stroke-width="1.4"/>',
+  wachs: '<path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z" fill="#e7c15a" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 6l3 1.7v3.5L9 13l-3-1.8V7.7z" fill="#f6d77a" stroke="#b8862a" stroke-width="1"/>',
+  kerzen: '<rect x="6" y="6" width="6" height="11" rx="1" fill="#fbf7ee" stroke="#4a3020" stroke-width="1.6"/><path d="M9 6V4" stroke="#4a3020" stroke-width="1.2"/><path d="M9 0.5c2 2 1.5 3.5 0 4-1.5-.5-2-2 0-4z" fill="#ffcf3f" stroke="#b8862a" stroke-width=".8"/>',
   voll: '<rect x="2" y="5" width="14" height="11" fill="#d39a5e" stroke="#4a3020" stroke-width="1.6"/><path d="M2 5l3-3h8l3 3" fill="#b07a46" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 9h8M5 12h8" stroke="#4a3020" stroke-width="1.3"/>',
   streik: '<path d="M3 15V6h12v9z" fill="#fff" stroke="#4a3020" stroke-width="1.6"/><path d="M9 6V2" stroke="#4a3020" stroke-width="1.6"/><path d="M6 9l6 4M12 9l-6 4" stroke="#b8432c" stroke-width="2"/>',
   uhr: '<circle cx="9" cy="9" r="7" fill="#fff" stroke="#4a3020" stroke-width="1.6"/><path d="M9 5v4l3 2" fill="none" stroke="#4a3020" stroke-width="1.6"/>'
 };
 const ico = k => `<svg class="ico" viewBox="0 0 18 18">${ICO[k] || ''}</svg>`;
-const warenName = w => w === 'gold' ? 'Gold' : (D.WAREN[w] ? D.WAREN[w].name : w);
+const warenName = w => w === 'gold' ? 'Gold' : w === 'taverne' ? 'Bier aus der Taverne' : (D.WAREN[w] ? D.WAREN[w].name : w);
 const komma = n => n.toFixed(1).replace('.', ',');
 const erzeuger = w => Object.keys(D.GEBAEUDE).find(b => D.GEBAEUDE[b].ware === w);
 // Sprechblase über einem Gebäude (Weltkoordinaten relativ zum Bauplatz)
@@ -99,10 +104,7 @@ function blaseFuer(id) {
   const zs = z.zustand[id] || '';
   if (zs.startsWith('mangel:')) return blase(ICO[zs.slice(7)] || '', true);
   if (zs === 'voll') return blase(ICO.voll, true);
-  if (p.b === 'huette' && z.versorgtHaus && z.versorgtHaus[id] === false) {
-    const w = (S.rang(s).haus || []).find(w => (z.erfuellung[w] ?? 1) < 1) || (S.rang(s).haus || [])[0];
-    if (w) return blase(ICO[w], false);
-  }
+  if (p.b === 'huette' && z.hausFehlt && z.hausFehlt[id]) return blase(ICO[z.hausFehlt[id]], false);
   return '';
 }
 function karteZeichnen() {
@@ -115,7 +117,7 @@ function karteZeichnen() {
     if (gewaehlt) inner += `<ellipse cx="0" cy="2" rx="32" ry="14" fill="#ffcf3f88" stroke="#b8432c" stroke-width="2"/>`;
     if (p) {
       const lvl = p.bau ? (p.lvl || 0) : p.lvl;
-      inner += `<g transform="scale(1.7)">` + (lvl > 0 ? Gr.G[p.b](lvl, p.fw) : '') + (p.bau ? Gr.geruest(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) : '') + `</g>`;
+      inner += `<g transform="scale(1.7)">` + (lvl > 0 ? Gr.G[p.b](lvl, p.fw, p.bh) : '') + (p.bau ? Gr.geruest(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) : '') + `</g>`;
       if (p.pause) inner += `<g transform="translate(22,-58)"><circle r="10" fill="#fff" stroke="${F.st}" stroke-width="2"/><path d="M-3,-5V5M3,-5V5" stroke="${F.st}" stroke-width="2.6"/></g>`;
       else if (!p.bau) inner += blaseFuer(pl.id);
     } else if (!S.platzOffen(s, pl)) {
@@ -138,13 +140,13 @@ function karteZeichnen() {
     const f = st ? 1 - st.rest / Math.max(1, st.gesamt) : 0;
     schilder += `<g class="platz" data-g="${id}" transform="translate(${g.form.x},${g.form.y + 20})" ${strich}><rect x="-70" y="-60" width="140" height="70" fill="transparent" stroke="none"/>${Gr.gebietSchild(g.name, art, f)}</g>`;
   }
-  welt.innerHTML = Gr.landschaft() + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
+  welt.innerHTML = Gr.landschaft({ sumpfTrocken: !!(s.gebiete.sumpf && s.gebiete.sumpf.fertig) }) + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
   kartenStand = kartenSignatur();
 }
 let kartenStand = '';
 function kartenSignatur() {
   const z = s.zuletzt;
-  return JSON.stringify([Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
+  return JSON.stringify([Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
     Object.keys(s.plaetze).map(blaseFuer).map(x => x.length), Object.entries(s.gebiete).map(([k, g]) => [k, g.fertig || Math.round(20 * g.rest / g.gesamt)]), s.rang, z ? 1 : 0]);
 }
 
@@ -198,7 +200,7 @@ function kostenHtml(k) {
   if (!teile.length) return '<span>kostenlos</span>';
   return teile.map(([r, v]) => { const hat = r === 'gold' ? s.gold : s.waren[r]; return `<span class="${hat < v ? 'fehlt' : ''}">${ico(r)}${zahl(v)}</span>`; }).join('');
 }
-function bild(b, lvl = 1, fw) { return `<svg viewBox="-34 -46 68 56"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw)}</g></svg>`; }
+function bild(b, lvl = 1, fw, bh) { return `<svg viewBox="-34 -46 68 56"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw, bh)}</g></svg>`; }
 
 function bauenHtml() {
   const pl = ui.platz ? S.platz(ui.platz) : null;
@@ -258,6 +260,7 @@ function kroneHtml() {
   const e = (s.zuletzt && s.zuletzt.erfuellung) || {};
   for (const w in R.wuensche) { const v = e[w] ?? 1; h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WUNSCHNAME[w])}</span><div class="balken"><i class="${v < .6 ? 'rot' : ''}" style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)} %</span></div>`; }
   if (R.haus) { const hs = S.hauser(s), fw = hs.filter(id => s.plaetze[id].fw).length; h += `<p class="text">${fw} von ${hs.length} Häusern sind Fachwerkhäuser. Hütten mit ${R.haus.map(warenName).join(' und ')} wachsen zum Fachwerkhaus mit mehr Bewohnern.</p>`; }
+  if (R.haus2) { const hs = S.hauser(s), bh = hs.filter(id => s.plaetze[id].bh).length; h += `<p class="text">${bh} von ${hs.length} Häusern sind Bürgerhäuser. Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zum Bürgerhaus.</p>`; }
   h += `<h3>Land erkunden</h3>`;
   for (const id in D.GEBIETE) {
     const g = D.GEBIETE[id], st = s.gebiete[id];
@@ -305,7 +308,7 @@ function lagerHtml() {
   h += `<p class="text">Platz pro Ware: ${zahl(cap)}. Ist eine Ware voll, hören ihre Betriebe auf, bis wieder Platz ist.</p>`;
   if (s.rang >= 1) { h += `<h3>Ketten</h3>`; for (const k in D.KETTEN) h += ketteHtml(k); }
   const arbeitend = Object.values(r.arbeit).reduce((a, x) => a + x.hat, 0);
-  h += `<div class="werte"><div class="wert"><span>Einwohner</span><b>${r.ew}</b></div><div class="wert"><span>Arbeiten</span><b>${arbeitend}</b></div><div class="wert"><span>Ohne Arbeit</span><b>${r.frei}</b></div><div class="wert"><span>Steuern</span><b>+${komma(S.steuer(s, r.ew))}</b><span>Gold pro Minute</span></div></div>`;
+  h += `<div class="werte"><div class="wert"><span>Einwohner</span><b>${r.ew}</b></div><div class="wert"><span>Arbeiten</span><b>${arbeitend}</b></div><div class="wert"><span>Ohne Arbeit</span><b>${r.frei}</b></div><div class="wert"><span>Steuern</span><b>+${komma(S.steuer(s, r.ew))}</b><span>Gold pro Minute</span></div>${s.zuletzt && s.zuletzt.marktGold > 0 ? `<div class="wert"><span>Markt</span><b>+${komma(s.zuletzt.marktGold)}</b><span>Gold pro Minute</span></div>` : ''}</div>`;
   const fehlt = Object.values(r.arbeit).reduce((a, x) => a + x.bedarf - x.hat, 0);
   if (fehlt > 0) h += `<p class="text warnung">Es fehlen ${fehlt} Arbeiter. Baue oder vergrößere Hütten, oder pausiere einen Betrieb.</p>`;
   for (const w in r.verbrauch) if (n[w] < -0.05 && s.waren[w] < cap * .2) h += `<p class="text warnung">Es wird mehr ${esc(D.WAREN[w].name)} verbraucht als hergestellt.</p>`;
@@ -334,29 +337,35 @@ function engpassHtml(id) {
 function infoHtml() {
   const id = ui.auswahl, p = s.plaetze[id]; if (!p) return '';
   const g = D.GEBAEUDE[p.b], r = S.raten(s), z = s.zuletzt;
-  const text = p.fw ? g.text2 : g.text;
-  let h = `<div style="display:flex;gap:10px;align-items:center"><div style="width:84px;flex:none">${bild(p.b, Math.max(1, p.lvl), p.fw)}</div><p class="text">${esc(text || '')}</p></div>`;
+  const text = p.bh ? g.text3 : p.fw ? g.text2 : g.text;
+  let h = `<div style="display:flex;gap:10px;align-items:center"><div style="width:84px;flex:none">${bild(p.b, Math.max(1, p.lvl), p.fw, p.bh)}</div><p class="text">${esc(text || '')}</p></div>`;
   const zt = p.lvl > 0 && !p.pause ? zustandText(id) : '';
   if (zt) h += `<p class="text warnung">${zt}</p>`;
   if (S.streik(s) && g.arbeiter) h += `<p class="text warnung">Streik: alle Betriebe arbeiten nur halb so schnell.</p>`;
   h += `<div class="werte">`;
   if (p.lvl > 0) h += `<div class="wert"><span>Stufe</span><b>${p.lvl} / ${g.fest && !g.kosten ? 1 : 5}</b></div>`;
   if (g.arbeiter && p.lvl > 0) { const a = r.arbeit[id] || { hat: 0, bedarf: 0 }; h += `<div class="wert"><span>Arbeiter</span><b>${a.hat} / ${a.bedarf}</b></div><div class="wert"><span>${esc(D.WAREN[g.ware].name)}</span><b>+${komma((z && z.proBetrieb[id]) || 0)}</b><span>pro Minute</span></div>`; }
-  if (g.einwohner && p.lvl > 0) h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${p.fw ? '' : `<span>als Fachwerkhaus ${g.einwohner2[p.lvl - 1]}</span>`}</div>`;
+  if (g.einwohner && p.lvl > 0) h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${p.bh ? '' : p.fw ? (S.rang(s).haus2 ? `<span>als Bürgerhaus ${g.einwohner3[p.lvl - 1]}</span>` : '') : `<span>als Fachwerkhaus ${g.einwohner2[p.lvl - 1]}</span>`}</div>`;
   if (g.versorgt && p.lvl > 0) h += `<div class="wert"><span>Versorgt</span><b>${g.versorgt[p.lvl - 1]}</b><span>Einwohner</span></div><div class="wert"><span>Ganze Stadt</span><b>${zahl(S.dienst(s, g.dienst))} / ${r.ew}</b><span>versorgt / Einwohner</span></div>`;
   if (g.platzLager) h += `<div class="wert"><span>Platz pro Ware</span><b>${zahl(g.platzLager[p.lvl - 1])}</b></div>`;
   h += '</div>';
   if (g.ein) h += `<p class="text">Braucht ${Object.entries(g.ein).map(([w, n]) => `${n} ${esc(warenName(w))}`).join(' und ')} für 1 ${esc(warenName(g.ware))}.</p>`;
-  // Haus: Wachstum zum Fachwerkhaus
+  // Haus: Wachstum zum Fachwerkhaus bzw. Bürgerhaus
   const R = S.rang(s);
   if (p.b === 'huette' && p.lvl > 0 && R.haus) {
-    const ok = z && z.versorgtHaus ? z.versorgtHaus[id] : false, C = D.CFG;
-    const wuensche = R.haus.map(w => `<span>${ico(w)}${esc(warenName(w))}</span>`).join('');
-    h += `<h3>${p.fw ? 'Fachwerkhaus' : 'Wachsen zum Fachwerkhaus'}</h3><div class="kosten">${wuensche}</div>`;
-    if (!p.fw) h += ok ? `<div class="zeile" style="grid-template-columns:1fr auto"><div class="balken"><i style="width:${Math.min(100, (p.hz || 0) / C.hausAufstieg * 100)}%"></i></div><span>noch ${dauer(C.hausAufstieg - (p.hz || 0))}</span></div>`
-      : `<p class="text warnung">Hier fehlt ${R.haus.filter(w => (z.erfuellung[w] ?? 1) < 1).map(warenName).join(' und ') || 'Nachschub'}: Es reicht noch nicht für alle Häuser.</p>`;
-    else h += ok ? `<p class="text ok">Gut versorgt.</p>` : `<p class="text warnung">Nicht versorgt: wird in ${dauer(C.hausAbstieg + (p.hz || 0))} wieder zur Hütte.</p>`;
+    const ok = z && z.versorgtHaus ? z.versorgtHaus[id] : false, C = D.CFG, fehlt = z && z.hausFehlt ? z.hausFehlt[id] : null;
+    const stufe2 = p.fw && R.haus2, ws = stufe2 ? R.haus.concat(R.haus2) : R.haus;
+    const ist = p.bh ? 'Bürgerhaus' : p.fw ? 'Fachwerkhaus' : 'Hütte', ziel = stufe2 ? 'Bürgerhaus' : 'Fachwerkhaus';
+    const fertig = stufe2 ? p.bh : p.fw, hz = stufe2 ? (p.hz2 || 0) : (p.hz || 0);
+    h += `<h3>${fertig ? ist : 'Wachsen zum ' + ziel}</h3><div class="kosten">${ws.map(w => `<span>${ico(w)}${esc(warenName(w))}</span>`).join('')}</div>`;
+    if (!fertig) h += ok ? `<div class="zeile" style="grid-template-columns:1fr auto"><div class="balken"><i style="width:${Math.min(100, hz / C.hausAufstieg * 100)}%"></i></div><span>noch ${dauer(C.hausAufstieg - hz)}</span></div>`
+      : `<p class="text warnung">Hier fehlt ${esc(warenName(fehlt || ws[0]))}: Es reicht noch nicht für alle Häuser.</p>`;
+    else h += ok ? `<p class="text ok">Gut versorgt.</p>` : `<p class="text warnung">Fehlt ${esc(warenName(fehlt || ws[0]))}: wird in ${dauer(C.hausAbstieg + hz)} wieder ${p.bh ? 'zum Fachwerkhaus' : 'zur Hütte'}.</p>`;
   }
+  // Taverne: Bierverbrauch
+  if (g.dienst === 'taverne' && p.lvl > 0) h += `<p class="text">Braucht ${komma(Math.min(S.dienst(s, 'taverne'), r.ew) * D.CFG.bierProEinwohner)} Bier pro Minute für alle Tavernen zusammen. Bier kommt aus der Brauerei.</p>`;
+  // Markt: Verkaufsgrenzen in drei Stufen
+  if (g.verkauf && p.lvl > 0) h += marktHtml(p);
   // Kette dieses Betriebs
   const kette = Object.keys(D.KETTEN).find(k => D.KETTEN[k].includes(g.ware));
   if (kette && s.rang >= 1) h += `<h3>Kette</h3>` + ketteHtml(kette, g.ware) + engpassHtml(id);
@@ -370,6 +379,18 @@ function infoHtml() {
   if (g.arbeiter && p.lvl > 0) h += `<button class="knopf zweit" data-a="pause">${p.pause ? 'Weiterarbeiten lassen' : 'Pausieren (Arbeiter gehen woanders hin)'}</button>`;
   return h;
 }
+function marktHtml(p) {
+  const z = s.zuletzt || {}, cap = S.lagerPlatz(s), g = D.GEBAEUDE.markt;
+  let h = `<div class="werte"><div class="wert"><span>Verkauft bis zu</span><b>${g.verkauf[p.lvl - 1]}</b><span>Waren pro Minute</span></div><div class="wert"><span>Einnahmen</span><b>+${komma(z.marktGold || 0)}</b><span>Gold pro Minute</span></div></div>`;
+  h += `<h3>Was soll verkauft werden?</h3><div class="mstufen kopf"><span></span><span>Nie</span><span>Ab halb voll</span><span>Ab fast voll</span></div>`;
+  for (const w in D.WAREN) {
+    if ((D.WAREN[w].ab || 0) > s.rang) continue;
+    const st = s.markt[w] || 0, v = (z.marktVerkauf || {})[w];
+    h += `<div class="mstufen"><span>${ico(w)}${esc(D.WAREN[w].name)}<small>${komma(D.PREISE[w])} Gold${v ? ' · −' + komma(v) + '/min' : ''}</small></span>${[0, 1, 2].map(k => `<button class="${k === st ? 'an' : ''}" data-markt="${w}:${k}" aria-label="${esc(D.WAREN[w].name)}: ${['nie', 'ab halb voll', 'ab fast voll'][k]}">${['–', '½', '¾'][k]}</button>`).join('')}</div>`;
+  }
+  h += `<p class="text">½ verkauft über ${zahl(cap * D.CFG.marktGrenze[1])}, ¾ über ${zahl(cap * D.CFG.marktGrenze[2])} Stück.</p>`;
+  return h;
+}
 function zuGebaeude(b) {
   const ids = Object.keys(s.plaetze).filter(i => s.plaetze[i].b === b);
   if (!ids.length) { ui.platz = null; ui.kat = D.GEBAEUDE[b].kat; oeffnen('bauen'); return; }
@@ -378,6 +399,7 @@ function zuGebaeude(b) {
 }
 $('teilInhalt').addEventListener('click', e => {
   const zu = e.target.closest('[data-zu]'); if (zu) { zuGebaeude(zu.dataset.zu); return; }
+  const mk = e.target.closest('[data-markt]'); if (mk) { const [w, k] = mk.dataset.markt.split(':'); S.marktSetzen(s, w, +k); blattZeichnen(); return; }
   const a = e.target.closest('[data-a]'); if (!a) return;
   if (a.dataset.a === 'ausbau') { const f = S.ausbauen(s, ui.auswahl); toast(f || 'Ausbau gestartet'); }
   if (a.dataset.a === 'pause') { S.pause(s, ui.auswahl); toast(s.plaetze[ui.auswahl].pause ? 'Betrieb pausiert' : 'Betrieb arbeitet wieder'); }
@@ -396,7 +418,7 @@ function blattZeichnen() {
   }
   if (teil) {
     const p = s.plaetze[ui.auswahl];
-    $('teilTitel').textContent = r === 'lager' ? 'Lager' : (p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
+    $('teilTitel').textContent = r === 'lager' ? 'Lager' : (p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
     const scroll = $('teilInhalt').scrollTop;
     $('teilInhalt').innerHTML = r === 'lager' ? lagerHtml() : infoHtml();
     $('teilInhalt').scrollTop = scroll;
@@ -421,7 +443,7 @@ function aufstieg() {
   const R = S.rang(s), neu = Object.values(D.GEBAEUDE).filter(g => g.ab === s.rang).map(g => g.name);
   const land = Object.values(D.GEBIETE).filter(g => g.ab === s.rang && !g.gesperrt).map(g => g.name);
   schliessen();
-  dialog(`Dein ${alt} ist jetzt ein ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p>` : ''}`);
+  dialog(`Dein ${alt} ist jetzt ein ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p>` : ''}`);
   lokalSpeichern();
 }
 

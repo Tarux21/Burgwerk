@@ -90,3 +90,10 @@ p.text.warnung{color:var(--rot)}
 .glied.an{box-shadow:0 0 0 3px var(--gelb)}
 .item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:2px solid var(--braun);border-radius:12px;padding:8px 10px;margin:5px 0;font-weight:800;cursor:pointer;min-height:44px;text-align:left}
 .item small{color:var(--braun2);font-weight:700}
+/* Phase 2b: Markt-Stufen */
+.mstufen{display:grid;grid-template-columns:1fr 52px 52px 52px;gap:5px;align-items:center;margin:5px 0;font-weight:800;font-size:14px}
+.mstufen>span{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+.mstufen small{width:100%;font-size:11.5px;color:var(--braun2);font-weight:700}
+.mstufen button{min-height:44px;border:2px solid var(--braun);border-radius:10px;background:#fff;font:400 18px "Lilita One",sans-serif;cursor:pointer}
+.mstufen button.an{background:var(--gelb)}
+.mstufen.kopf{font-size:11px;color:var(--braun2);text-align:center;margin-bottom:0}

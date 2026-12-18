@@ -103,8 +103,9 @@ const G = {
     return s;
   },
   // ---------- ab Dorf ----------
-  // Holzhütte oder (fw) Fachwerkhaus
-  huette(l, fw) {
+  // Holzhütte, (fw) Fachwerkhaus oder (bh) Bürgerhaus
+  huette(l, fw, bh) {
+    if (bh) return G.buergerhaus(l);
     if (!fw) return G.huetteHolz(l);
     const w = [24, 26, 28, 30, 32][l - 1], h = [16, 18, 20, 22, 30][l - 1];
     let s = schatten(w);
@@ -221,6 +222,106 @@ const G = {
     if (l >= 5) s += fenster(-6, -6, 3) + fenster(6, -6, 3);
     return s;
   }
+,
+  // ---------- ab Marktflecken ----------
+  buergerhaus(l) {
+    const w = [30, 32, 34, 36, 40][l - 1], h = [30, 32, 34, 36, 42][l - 1], unten = [14, 14, 15, 16, 18][l - 1];
+    let s = schatten(w);
+    if (l >= 3) s += zaun(-w / 2 - 22, 14, -w / 2 - 2, 17, 4) + `<circle cx="${-w / 2 - 12}" cy="6" r="4" fill="${F.blatt2}" stroke-width="1"/>`;
+    if (l >= 4) s += haus(w / 2 + 9, -2, 14, 14, 10, F.stein, F.steinS, F.schiefer, F.schieferS, 7);
+    s += haus(0, 0, w, h, 20 + l, F.creme, F.cremeS, F.schiefer, F.schieferS, 14 + l);
+    const L = -w / 2, R = w / 2;
+    s += `<rect x="${L}" y="${-unten}" width="${w}" height="${unten}" fill="${F.stein}"/><path d="M${L},${-unten / 2}H${R}M${L + 8},${-unten}V${-unten / 2}M${R - 10},${-unten}V${-unten / 2}M${L + 14},${-unten / 2}V0M${R - 4},${-unten / 2}V0" stroke-width=".8"/>`;
+    const m = -(unten + h) / 2;
+    s += `<path d="M${L},${m}H${R}M${L},${-h}L${L + 7},${m}M${R},${-h}L${R - 7},${m}" stroke="${F.balken}" stroke-width="1.4" fill="none"/>`;
+    s += `<rect x="-4" y="${-unten + 3}" width="8" height="${unten - 3}" rx="4" fill="${F.balken}"/>`;
+    s += fenster(-w / 4, m + (h - unten) / 4 - 2, 5) + fenster(w / 4, m + (h - unten) / 4 - 2, 5);
+    if (l >= 2) s += `<rect x="${w / 4 - 4}" y="${m + (h - unten) / 4 + 1}" width="8" height="2.5" fill="#e57a8a" stroke-width="1"/>`;
+    if (l >= 5) s += fenster(-w / 4, m - 4, 4) + fenster(w / 4, m - 4, 4) + fahne(R - 4, -h - 6, 12);
+    s += `<rect x="4" y="${-h - 24}" width="5" height="12" fill="${F.steinS}"/>` + (l >= 2 ? rauch(7, -h - 28) : '');
+    return s;
+  },
+  hopfengarten(l) {
+    const n = [4, 5, 6, 7, 8][l - 1], hoch = [30, 32, 34, 36, 38][l - 1];
+    let s = `<ellipse cx="-10" cy="6" rx="${20 + n * 5}" ry="13" fill="${F.gras3}" stroke="none"/>`;
+    for (let i = 0; i < n; i++) {
+      const x = -14 - n * 5 + i * 11, y = 8 - i * 1.4;
+      s += `<path d="M${x},${y}V${y - hoch}" stroke-width="1.6"/><path d="M${x},${y - hoch + 4}c4,4 -4,8 0,12c4,4 -4,8 0,12" stroke="${F.blatt}" stroke-width="3" fill="none"/>`;
+      if (l >= 2) s += `<circle cx="${x + 3}" cy="${y - hoch + 12}" r="2.4" fill="#b6d36a" stroke-width="1"/><circle cx="${x - 3}" cy="${y - hoch + 22}" r="2.4" fill="#b6d36a" stroke-width="1"/>`;
+    }
+    s += `<path d="M${-16 - n * 5},${8 - hoch + 3}H${-14 - n * 5 + (n - 1) * 11 + 2}" stroke-width="1.2"/>`;
+    s += haus(30, 4, 16, 11, 12, F.holz, F.holzS, F.gruen, F.gruenS, 8);
+    if (l >= 3) s += `<g transform="translate(36,20)"><path d="M-6,0c0,-6 12,-6 12,0z" fill="#b6d36a"/><path d="M2,0c0,-5 9,-5 9,0z" fill="#b6d36a"/></g>`;
+    if (l >= 4) s += haus(44, -8, 14, 16, 10, F.holz, F.holzS, F.holzS, F.balken, 8) + `<path d="M40,-20h8" stroke-width="1"/>`;
+    if (l >= 5) s += `<g transform="translate(-44,22)"><rect x="-10" y="-8" width="20" height="7" fill="${F.holz}"/><circle cx="-6" cy="0" r="3.5" fill="${F.balken}"/><circle cx="6" cy="0" r="3.5" fill="${F.balken}"/><path d="M-8,-8c0,-5 16,-5 16,0" fill="#b6d36a"/></g>`;
+    return s;
+  },
+  brauerei(l) {
+    let s = schatten(30);
+    const w = [30, 32, 34, 36, 40][l - 1], h = [18, 20, 22, 24, 28][l - 1];
+    if (l >= 4) s += haus(-30, -4, 20, 16, 12, F.stein, F.steinS, F.rot, F.rotS, 9);
+    s += haus(0, 0, w, h, 18, F.stein, F.steinS, F.rot, F.rotS, 12);
+    s += `<rect x="-5" y="-11" width="10" height="11" fill="${F.balken}"/><rect x="${w / 2 - 10}" y="${-h - 24}" width="6" height="14" fill="#c07a3a"/>` + rauch(w / 2 - 7, -h - 28);
+    s += `<path d="M${w / 2 + 1},-12h7M${w / 2 + 8},-12v6" stroke-width="1.4"/><path d="M${w / 2 + 4},-6h8l-1,7h-6z" fill="#e7c15a" stroke-width="1.2"/>`;
+    const faesser = [1, 2, 3, 4, 5][l - 1];
+    for (let i = 0; i < faesser; i++) s += `<g transform="translate(${-w / 2 - 10 + (i % 3) * 9},${14 - Math.floor(i / 3) * 9})"><ellipse cx="0" cy="-6" rx="5" ry="6" fill="${F.holz}"/><path d="M-5,-6H5M-4,-10H4M-4,-2H4" stroke-width=".8"/></g>`;
+    if (l >= 2) s += fenster(-w / 4, -h + 6) + fenster(w / 4, -h + 6);
+    if (l >= 3) s += `<g transform="translate(${w / 2 + 16},16)"><rect x="-10" y="-8" width="20" height="7" fill="${F.holz}"/><circle cx="-6" cy="0" r="3.5" fill="${F.balken}"/><circle cx="6" cy="0" r="3.5" fill="${F.balken}"/><ellipse cx="-3" cy="-11" rx="4" ry="4" fill="${F.holz}"/><ellipse cx="5" cy="-11" rx="4" ry="4" fill="${F.holz}"/></g>`;
+    if (l >= 5) s += fahne(0, -h - 12, 12);
+    return s;
+  },
+  imkerei(l) {
+    let s = `<ellipse cx="-14" cy="8" rx="${24 + l * 4}" ry="12" fill="${F.gras3}" stroke="none"/>` + haus(20, 0, 18, 11, 12, F.holz, F.holzS, F.stroh, F.strohS, 8);
+    const koerbe = [[-30, 10], [-16, 12], [-24, 0], [-38, 2], [-8, 4], [-44, 12], [-2, 14]].slice(0, [3, 4, 5, 6, 7][l - 1]);
+    for (const [x, y] of koerbe) s += `<g transform="translate(${x},${y})"><path d="M-7,0c0,-12 14,-12 14,0z" fill="${F.stroh}"/><path d="M-6,-3h12M-5,-6h10" stroke="${F.strohS}" stroke-width="1"/><circle cx="0" cy="-1" r="1.5" fill="${F.st}"/></g>`;
+    [[-8, -22], [-28, -18], [2, -16], [-40, -14], [-18, -26]].slice(0, l).forEach(([x, y]) => s += `<g stroke="none"><ellipse cx="${x}" cy="${y}" rx="2.6" ry="2" fill="#e7c15a"/><ellipse cx="${x - 1}" cy="${y - 2}" rx="2" ry="1.3" fill="#fff"/></g>`);
+    [[-50, 18], [-20, 20], [34, 14], [12, 20], [-60, 8]].slice(0, 2 + l).forEach(([x, y], i) => s += `<circle cx="${x}" cy="${y}" r="2.5" fill="${['#e57a8a', '#ffe9a8', '#9b6bd4', '#fbf7ee', '#f08a3c'][i]}" stroke="none"/>`);
+    if (l >= 3) s += `<g transform="translate(36,12)"><rect x="-5" y="-8" width="10" height="8" rx="2" fill="#e7c15a"/><path d="M-5,-4H5" stroke-width=".8"/></g>`;
+    if (l >= 4) s += haus(38, -10, 14, 10, 10, F.creme, F.cremeS, F.rot, F.rotS, 7);
+    if (l >= 5) s += `<g transform="translate(-54,-2)"><path d="M0,0V-16" stroke-width="1.5"/><circle cx="0" cy="-18" r="3" fill="#f2c9a0" stroke-width="1"/><path d="M-5,-20h10v-4h-10z" fill="#fbf7ee" stroke-width="1"/><path d="M-4,-14H4V-4H-4Z" fill="#fbf7ee" stroke-width="1"/></g>`;
+    return s;
+  },
+  kerzenzieher(l) {
+    let s = schatten(26);
+    const w = [24, 26, 28, 30, 32][l - 1], h = [16, 17, 18, 20, 26][l - 1];
+    if (l >= 4) s += haus(-28, -4, 16, 12, 10, F.creme, F.cremeS, F.schiefer, F.schieferS, 8);
+    s += haus(0, 0, w, h, 16, F.creme, F.cremeS, F.schiefer, F.schieferS, 11);
+    s += `<path d="M${-w / 2},${-h / 2}H${w / 2}M${-w / 2},${-h}L${-w / 2 + 8},${-h / 2}M${w / 2},${-h}L${w / 2 - 8},${-h / 2}" stroke="${F.balken}" stroke-width="1.4" fill="none"/><rect x="-4" y="-8" width="6" height="8" fill="${F.balken}"/>`;
+    s += `<path d="M${w / 2 + 2},${-h + 2}H${w / 2 + 10}" stroke-width="1.4"/><rect x="${w / 2 + 6}" y="${-h + 4}" width="4" height="10" fill="#fbf7ee" stroke-width="1"/><ellipse cx="${w / 2 + 8}" cy="${-h + 1}" rx="1.5" ry="2.5" fill="#ffcf3f" stroke="none"/>`;
+    const n = [3, 4, 5, 6, 8][l - 1];
+    s += `<g transform="translate(${-w / 2 - 14},12)"><path d="M-12,0V-16M${-12 + n * 4 + 2},0V-16M-13,-16H${-12 + n * 4 + 3}" stroke-width="1.6"/>${Array.from({ length: n }, (_, i) => `<rect x="${-10 + i * 4}" y="-15" width="2.4" height="${8 + (i % 2) * 2}" fill="#fbf7ee" stroke-width=".8"/>`).join('')}</g>`;
+    if (l >= 2) s += fenster(w / 4, -4);
+    if (l >= 3) s += `<g transform="translate(${w / 2 + 8},14)"><rect x="-6" y="-8" width="12" height="8" fill="${F.holzH}"/><path d="M-6,-8L6,0M6,-8L-6,0" stroke-width=".8"/></g>`;
+    if (l >= 5) s += `<rect x="4" y="${-h - 22}" width="5" height="12" fill="${F.steinS}"/>` + rauch(7, -h - 26) + fenster(-6, -h + 5) + fenster(6, -h + 5);
+    return s;
+  },
+  markt(l) {
+    const staende = [[-22, 0, '#d4553b'], [12, 6, '#5c6f8f'], [-4, -12, '#5fa83a'], [30, -6, '#e7c15a'], [-38, -10, '#9b6bd4']].slice(0, [2, 3, 3, 4, 5][l - 1]);
+    let s = `<ellipse cx="-4" cy="2" rx="${40 + l * 4}" ry="${14 + l}" fill="${F.steinH}" stroke-width="1.4"/>`;
+    staende.sort((a, b) => a[1] - b[1]).forEach(([x, y, c]) => {
+      s += `<g transform="translate(${x},${y})"><rect x="-13" y="-10" width="26" height="10" fill="${F.holz}"/><path d="M-12,-10V-24M12,-10V-24" stroke-width="1.6"/><path d="M-16,-24H16L13,-16H-13Z" fill="${c}"/><path d="M-8,-24l-2,8M0,-24v8M8,-24l2,8" stroke="#fff" stroke-width="2.4"/><circle cx="-6" cy="-12" r="3" fill="#d9a45a" stroke-width="1"/><circle cx="1" cy="-12" r="3" fill="#e57a8a" stroke-width="1"/><circle cx="7" cy="-12" r="3" fill="#b6d36a" stroke-width="1"/></g>`;
+    });
+    s += `<g transform="translate(34,16)"><rect x="-5" y="-9" width="10" height="9" fill="${F.holzH}"/></g><g transform="translate(-40,16)"><rect x="-4" y="-10" width="8" height="10" rx="3" fill="${F.holz}"/></g>`;
+    if (l >= 2) s += `<g transform="translate(-14,18)"><circle cy="-14" r="3" fill="#f2c9a0" stroke-width="1"/><path d="M-3,0V-10H3V0" fill="${F.rot}" stroke-width="1"/></g>`;
+    if (l >= 4) s += `<g transform="translate(46,10)"><path d="M0,0V-34" stroke-width="2"/><path d="M0,-34L12,-30L0,-26Z" fill="${F.fahne}"/></g>`;
+    if (l >= 5) s += `<g transform="translate(2,24)"><rect x="-6" y="-4" width="12" height="4" fill="${F.stein}"/><path d="M-4,-4V-12H4V-4" fill="${F.steinH}"/><ellipse cx="0" cy="-12" rx="5" ry="2" fill="${F.wasser}"/></g>`;
+    return s;
+  },
+  taverne(l) {
+    let s = schatten(30);
+    const w = [30, 32, 34, 36, 40][l - 1], h = [24, 26, 28, 30, 36][l - 1];
+    if (l >= 4) s += haus(w / 2 + 10, -2, 16, 14, 10, F.holz, F.holzS, F.stroh, F.strohS, 8);
+    s += haus(0, 0, w, h, 20, F.creme, F.cremeS, F.rot, F.rotS, 14);
+    const L = -w / 2, R = w / 2;
+    s += `<path d="M${L},${-h / 2}H${R}M${L},${-h}L${L + 9},${-h / 2}M${R},${-h}L${R - 9},${-h / 2}M${L},0L${L + 7},${-h / 2}M${R},0L${R - 7},${-h / 2}" stroke="${F.balken}" stroke-width="1.5" fill="none"/>`;
+    s += `<rect x="-4" y="-10" width="8" height="10" rx="4" fill="${F.balken}"/>` + fenster(-w / 4, -h + 6, 5) + fenster(w / 4, -h + 6, 5);
+    s += `<path d="M${R + 2},${-h + 4}H${R + 12}M${R + 9},${-h + 4}v3" stroke-width="1.4"/><rect x="${R + 4}" y="${-h + 7}" width="10" height="9" rx="2" fill="${F.holzH}" stroke-width="1.2"/><path d="M${R + 6},${-h + 9}h4v5h-4zM${R + 10},${-h + 10}h2v3h-2" fill="#e7c15a" stroke-width=".8"/>`;
+    s += `<g transform="translate(${L - 14},12)"><rect x="-10" y="-5" width="20" height="3" fill="${F.holz}"/><path d="M-8,-2v4M8,-2v4" stroke-width="1.4"/></g>`;
+    if (l >= 2) s += `<g transform="translate(${R + 6},14)"><rect x="-5" y="-10" width="10" height="10" rx="3" fill="${F.holz}"/><path d="M-5,-6H5" stroke-width="1"/></g>`;
+    if (l >= 3) s += `<g transform="translate(${L - 14},24)"><rect x="-10" y="-5" width="20" height="3" fill="${F.holz}"/><path d="M-8,-2v4M8,-2v4" stroke-width="1.4"/></g>` + `<rect x="4" y="${-h - 22}" width="5" height="12" fill="${F.steinS}"/>` + rauch(7, -h - 26);
+    if (l >= 5) s += `<path d="M${L - 24},-2Q${L - 4},-16 ${L + 4},-2" fill="none" stroke-width="1"/>${[[-26, -6, '#d4553b'], [-18, -10, '#ffcf3f'], [-10, -9, '#5c6f8f']].map(([x, y, c]) => `<path d="M${L + x + 4},${y}l3,6h-6z" fill="${c}" stroke-width=".8"/>`).join('')}`;
+    return s;
+  }
 
 };
 
@@ -236,21 +337,27 @@ function platzMarke(typ, hell) {
 }
 
 // ---------- Landschaft ----------
-function landschaft() {
+function landschaft(o = {}) {
   let s = `<rect x="-400" y="-400" width="1400" height="1600" fill="${F.gras2}"/>`;
   s += `<ellipse cx="300" cy="460" rx="270" ry="300" fill="${F.gras}"/><ellipse cx="290" cy="470" rx="170" ry="190" fill="${F.gras3}" opacity=".45"/>`;
   // Hang oben rechts
   s += `<path d="M360,120C420,90 520,110 600,180L640,420C590,400 540,380 470,390C430,330 400,260 360,120Z" fill="#b9b08f"/><path d="M380,150C430,130 500,150 560,200L590,360C550,350 510,345 475,350C450,290 420,230 380,150Z" fill="#cdc4a3"/>`;
   // Fluss
   s += `<path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser}" stroke-width="46"/><path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser2}" stroke-width="10" opacity=".5"/>`;
-  // Sumpf unten links
-  s += `<ellipse cx="-90" cy="880" rx="125" ry="95" fill="#7fa86a"/>`;
-  [[-130, 850, 34, 14], [-50, 890, 40, 15], [-100, 930, 28, 11], [-20, 840, 20, 8]].forEach(([x, y, rx, ry]) => { s += `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#5d8f7a" stroke="#4a6b52" stroke-width="2"/>`; });
-  [[-160, 875], [-80, 855], [-20, 905], [-120, 955], [0, 870], [-185, 830]].forEach(([x, y]) => { s += `<path d="M${x},${y}v-14M${x + 4},${y}v-10M${x - 4},${y}v-9" stroke="#4a6b52" stroke-width="2" stroke-linecap="round"/><ellipse cx="${x}" cy="${y - 16}" rx="2" ry="4" fill="${F.balken}"/>`; });
+  // Sumpf unten links (nach dem Trockenlegen eine Wiese mit Graben)
+  if (o.sumpfTrocken) {
+    s += `<ellipse cx="-80" cy="875" rx="125" ry="95" fill="${F.gras}"/><path d="M-200,880C-140,870 -60,880 20,862" stroke="${F.wasser}" stroke-width="6" fill="none"/>`;
+  } else {
+    s += `<ellipse cx="-80" cy="875" rx="125" ry="95" fill="#7fa86a"/>`;
+    [[-125, 845, 30, 12], [-45, 885, 36, 14], [-95, 930, 26, 10], [-10, 835, 18, 7]].forEach(([x, y, rx, ry]) => { s += `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#5d8f7a" stroke="#4a6b52" stroke-width="2"/>`; });
+    [[-160, 875], [-80, 860], [-15, 905], [-120, 960], [5, 870], [-180, 830]].forEach(([x, y]) => { s += `<path d="M${x},${y}v-14M${x + 4},${y}v-10M${x - 4},${y}v-9" stroke="#4a6b52" stroke-width="2" stroke-linecap="round"/><ellipse cx="${x}" cy="${y - 16}" rx="2" ry="4" fill="${F.balken}"/>`; });
+  }
   // Burghügel jenseits des Flusses
   s += `<path d="M610,420C620,300 680,170 740,150C800,140 840,250 860,420Z" fill="#a9c47a"/><path d="M650,410C665,320 700,220 745,205C790,200 815,290 830,410Z" fill="#bcd68c"/>`;
   // Wege
   s += `<path d="M300,440C330,500 360,520 405,510M300,440C260,500 230,560 210,640M300,440C320,520 320,560 310,590M300,440C280,390 260,370 250,360M300,440C320,400 340,370 360,350M300,440C250,450 200,460 150,470M-40,900C80,760 200,700 300,640" fill="none" stroke="${F.weg}" stroke-width="10" stroke-linecap="round"/>`;
+  // Marktplatz
+  s += `<ellipse cx="295" cy="712" rx="82" ry="32" fill="${F.steinH}" stroke="${F.st}" stroke-width="1.6"/><path d="M230,712h130M295,684v56" stroke="${F.steinS}" stroke-width="1" opacity=".6"/>`;
   return s;
 }
 // Wald und Deko, nach Höhe sortiert zum Mischen mit Gebäuden. Bäume weichen den Bauplätzen aus.

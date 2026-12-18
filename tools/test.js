@@ -1,5 +1,5 @@
 // Selbsttest der Spiellogik: node tools/test.js
-const S = require('../js/spiel.js');
+const S = require('../js/spiel.js'), D = require('../js/daten.js');
 let fehler = 0;
 const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER:', t); } };
 
@@ -78,5 +78,44 @@ u.unmut = 8000; ok(S.streik(u), 'Streik nach langem Unmut');
 const v1 = { v: 1, t: 0, gold: 50, waren: { holz: 10, stein: 2, fleisch: 3 }, plaetze: { rathaus: { b: 'rathaus', lvl: 1 }, lager: { b: 'lagerhaus', lvl: 2 }, f2: { b: 'huette', lvl: 2 } }, zufrieden: 0.6, gesamt: { holz: 10, stein: 0, fleisch: 0, gold: 5 }, auftragFertig: true };
 S.pruefen(v1, 0); ok(v1.rang === 0 && v1.waren.brot === 0 && v1.gebiete && v1.unmut === 0 && S.einwohner(v1) === 6, 'Spielstand aus Phase 1 lädt');
 ok(S.aufsteigen(v1) === null && v1.rang === 1, 'erfüllter Auftrag aus Phase 1 erlaubt Aufstieg');
+
+// ---------- Phase 2b: Marktflecken ----------
+const m = S.neu(0); m.rang = 1; m.gold = 1e5; for (const w in m.waren) m.waren[w] = 0;
+Object.assign(m.waren, { holz: 2000, stein: 2000, bretter: 2000, fleisch: 500 }); m.plaetze.lager.lvl = 4;
+ok(S.bauen(m, 'mp1', 'taverne') === 'Ab Rang Marktflecken', 'Marktplatz erst ab Marktflecken');
+ok(S.kannErschliessen(m, 'sumpf') === 'Ab Rang Marktflecken', 'Sumpf erst ab Marktflecken');
+m.auftragFertig = true; ok(S.aufsteigen(m) === null && m.rang === 2 && S.rang(m).titel === 'Baron', 'Aufstieg zum Marktflecken');
+ok(S.bauen(m, 'f1', 'taverne') === 'Passt nicht auf diesen Platz', 'Taverne nur am Marktplatz');
+ok(S.bauen(m, 'mp1', 'markt') === null && S.bauen(m, 'mp2', 'taverne') === null, 'Markt und Taverne auf dem Marktplatz');
+ok(S.bauen(m, 'f1', 'hopfengarten') === null && S.bauen(m, 'f3', 'brauerei') === null && S.bauen(m, 'f4', 'imkerei') === null && S.bauen(m, 'f5', 'kerzenzieher') === null && S.bauen(m, 'f6', 'bauernhof') === null, 'neue Betriebe bauen');
+ok(S.erschliessen(m, 'sumpf') === null, 'Sumpf trockenlegen');
+S.vorspulen(m, 7201);
+ok(D.PLAETZE.filter(p => p.gebiet === 'sumpf').every(p => S.platzOffen(m, p)), 'Sumpf hat 8 offene Bauplätze');
+['su1', 'su2', 'su3'].forEach(id => S.bauen(m, id, 'huette')); S.vorspulen(m, 20);
+ok(m.gesamt.bier > 0 && m.gesamt.kerzen > 0, 'Bier und Kerzen entstehen');
+// Taverne ohne Bier: Wunsch nicht erfüllt, Blase
+m.waren.bier = 0; S.pause(m, 'f3'); S.vorspulen(m, 10);
+ok(m.zuletzt.erfuellung.taverne === 0 && m.zuletzt.zustand.mp2 === 'mangel:bier', 'Taverne ohne Bier ist leer');
+S.pause(m, 'f3');
+// Bürgerhaus: Fachwerkhaus + Bier + Kerzen
+for (const id of S.hauser(m)) { m.plaetze[id].fw = true; m.plaetze[id].lvl = 3; }
+Object.assign(m.waren, { brot: 1000, kleidung: 1000, bier: 1000, kerzen: 1000 }); S.pause(m, 'mp1');
+m.plaetze.mp2.lvl = 5; S.vorspulen(m, 125);
+ok(S.hauser(m).every(h => m.plaetze[h].bh), 'versorgte Fachwerkhäuser werden Bürgerhäuser');
+ok(S.hausEinwohner(m.plaetze.f2) === 20, 'Bürgerhaus Stufe 3 hat 20 Bewohner');
+ok(S.auftrag(m).find(z => z.id === 'buergerhaus').wert === S.hauser(m).length, 'Auftrag zählt Bürgerhäuser');
+m.waren.kerzen = 0; S.pause(m, 'f5'); S.vorspulen(m, 1805);
+ok(S.hauser(m).every(h => !m.plaetze[h].bh && m.plaetze[h].fw), 'ohne Kerzen zurück zum Fachwerkhaus');
+S.pause(m, 'f5');
+// Markt: drei Stufen
+const k = S.neu(0); k.rang = 2; k.plaetze.mp1 = { b: 'markt', lvl: 1, bau: null, pause: false }; k.plaetze.lager.lvl = 2;
+k.waren.holz = 250; k.waren.stein = 250; const g0 = k.gold;
+S.vorspulen(k, 60); ok(k.waren.holz >= 249 && k.waren.stein >= 249, 'Markt verkauft nichts bei Stufe Nie');
+S.marktSetzen(k, 'holz', 1); S.vorspulen(k, 60);
+ok(Math.abs(k.gesamt.markt - 4 * 0.5) < 0.2 && k.waren.holz < 250, 'Markt verkauft 4 Holz/min ab halb voll: ' + k.gesamt.markt.toFixed(2));
+k.waren.holz = 120; const v0 = k.gesamt.markt; S.vorspulen(k, 60); ok(k.gesamt.markt - v0 < 1e-9, 'unter der Grenze kein Verkauf');
+S.marktSetzen(k, 'stein', 2); k.waren.stein = 250; S.vorspulen(k, 60); ok(k.waren.stein > 249 - 1e-9 - 4 && k.waren.stein >= 0.85 * 250 - 1e-9, 'fast voll: verkauft nur über 85 %');
+// Alter Dorf-Spielstand ohne Markt lädt
+const v2 = JSON.parse(JSON.stringify(d)); delete v2.markt; delete v2.gesamt.markt; S.pruefen(v2, 0); ok(v2.markt && v2.gesamt.markt === 0, 'Dorf-Spielstand lädt mit Markt');
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

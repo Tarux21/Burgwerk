@@ -1,11 +1,11 @@
 // Burgwerk – Spiellogik ohne Anzeige. Läuft im Browser und in Node (Tests, Balance).
 (function (root) {
 const D = typeof module !== 'undefined' ? require('./daten.js') : root.DATEN;
-const { CFG, WAREN, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE } = D;
+const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE } = D;
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
-    gebiete: {}, unmut: 0, gesamt: { gold: 0 }, auftragFertig: false, zuletzt: null };
+    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {} };
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
   return s;
@@ -20,6 +20,8 @@ function pruefen(s, jetzt) {
   if (!s.gesamt) s.gesamt = {};
   for (const w in WAREN) { if (typeof s.waren[w] !== 'number') s.waren[w] = 0; if (typeof s.gesamt[w] !== 'number') s.gesamt[w] = 0; }
   if (typeof s.gesamt.gold !== 'number') s.gesamt.gold = 0;
+  if (typeof s.gesamt.markt !== 'number') s.gesamt.markt = 0;
+  if (!s.markt || typeof s.markt !== 'object') s.markt = {};
   for (const id in s.plaetze) if (!GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
   s.v = CFG.version;
   return s;
@@ -31,7 +33,8 @@ const rang = s => RAENGE[s.rang] || RAENGE[0];
 
 function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerhaus.platzLager, l ? l.lvl : 1); }
 function istFachwerk(p) { return p.b === 'huette' && !!p.fw; }
-function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+function istBuergerhaus(p) { return p.b === 'huette' && !!p.bh; }
+function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
 function hauser(s) { return Object.keys(s.plaetze).filter(id => s.plaetze[id].b === 'huette' && s.plaetze[id].lvl > 0).sort(); }
 
 // Anteil der Einwohner, die wegen Unzufriedenheit weggezogen sind
@@ -112,32 +115,68 @@ function schritt(s, dt) {
     s.waren[w] -= genommen; verbraucht[w] = genommen / m;
     gedeckt[w] = bedarf > 0 ? genommen / bedarf : 1;
   }
+  // Taverne schenkt Bier aus: versorgt bis zu ihrer Größe, solange Bier da ist
+  let bierGedeckt = 1;
+  const tav = dienst(s, 'taverne');
+  if (tav > 0) {
+    const bedarf = Math.min(tav, ew) * CFG.bierProEinwohner * m, genommen = Math.min(bedarf, s.waren.bier);
+    s.waren.bier -= genommen; verbraucht.bier = (verbraucht.bier || 0) + genommen / m;
+    bierGedeckt = bedarf > 0 ? genommen / bedarf : 1;
+    if (bierGedeckt < 0.999) for (const id in s.plaetze) if (s.plaetze[id].b === 'taverne' && s.plaetze[id].lvl > 0) zustand[id] = 'mangel:bier';
+  }
   const erfuellung = {};
   for (const k in wunsch) {
-    if (k === 'wasser' || k === 'kapelle') erfuellung[k] = ew ? Math.min(1, dienst(s, k) / ew) : 1;
+    if (k === 'taverne') erfuellung[k] = ew ? Math.min(1, tav / ew) * (tav > 0 ? bierGedeckt : 0) : 1;
+    else if (k === 'wasser' || k === 'kapelle') erfuellung[k] = ew ? Math.min(1, dienst(s, k) / ew) : 1;
     else erfuellung[k] = ew ? (gedeckt[k] ?? 1) : 1;
   }
   let ziel = 0; for (const k in wunsch) ziel += wunsch[k] * erfuellung[k];
   s.zufrieden += (ziel - s.zufrieden) * Math.min(1, dt / CFG.zufriedenheitTraegheit);
-  // Häuser wachsen einzeln (ab Dorf): die ersten n Häuser sind versorgt
-  const hw = rang(s).haus, hs = hauser(s), versorgtHaus = {};
-  if (hw) {
-    const anteil = Math.min(...hw.map(w => gedeckt[w] ?? 0));
-    const n = Math.floor(anteil * hs.length + 1e-9);
+  // Häuser wachsen einzeln (ab Dorf): die ersten n Häuser sind versorgt.
+  // Stufe 1 Fachwerkhaus braucht rang.haus, Stufe 2 Bürgerhaus zusätzlich rang.haus2.
+  const R = rang(s), hs = hauser(s), versorgtHaus = {}, hausFehlt = {};
+  const anteilVon = w => (w === 'taverne' ? (erfuellung.taverne ?? 0) : (gedeckt[w] ?? 0));
+  if (R.haus) {
+    const a1 = Math.min(...R.haus.map(anteilVon)), n1 = Math.floor(a1 * hs.length + 1e-9);
+    const w2 = R.haus2 ? R.haus.concat(R.haus2) : null;
+    const a2 = w2 ? Math.min(...w2.map(anteilVon)) : 0, n2 = w2 ? Math.floor(a2 * hs.length + 1e-9) : 0;
+    const fehlt = (ws, i, n) => i < n ? null : ws.reduce((x, w) => anteilVon(w) < anteilVon(x) ? w : x, ws[0]);
     hs.forEach((id, i) => {
-      const p = s.plaetze[id], ok = i < n; versorgtHaus[id] = ok;
-      p.hz = (p.hz || 0) + (ok ? dt : -dt);
-      if (!p.fw) { if (p.hz >= CFG.hausAufstieg) { p.fw = true; p.hz = 0; } else p.hz = Math.max(0, p.hz); }
-      else { if (p.hz <= -CFG.hausAbstieg) { p.fw = false; p.hz = 0; } else p.hz = Math.min(0, p.hz); }
+      const p = s.plaetze[id], ok1 = i < n1, ok2 = i < n2;
+      // Stufe 1
+      if (!p.bh) {
+        p.hz = (p.hz || 0) + (ok1 ? dt : -dt);
+        if (!p.fw) { if (p.hz >= CFG.hausAufstieg) { p.fw = true; p.hz = 0; } else p.hz = Math.max(0, p.hz); }
+        else { if (p.hz <= -CFG.hausAbstieg) { p.fw = false; p.hz = 0; } else p.hz = Math.min(0, p.hz); }
+      }
+      // Stufe 2 (nur Fachwerkhäuser)
+      if (w2 && p.fw) {
+        p.hz2 = (p.hz2 || 0) + (ok2 ? dt : -dt);
+        if (!p.bh) { if (p.hz2 >= CFG.hausAufstieg) { p.bh = true; p.hz2 = 0; } else p.hz2 = Math.max(0, p.hz2); }
+        else { if (p.hz2 <= -CFG.hausAbstieg) { p.bh = false; p.hz2 = 0; } else p.hz2 = Math.min(0, p.hz2); }
+      } else if (!w2 && p.bh) { p.bh = false; p.hz2 = 0; }
+      const ziel2 = w2 && p.fw;
+      versorgtHaus[id] = ziel2 ? ok2 : ok1;
+      hausFehlt[id] = ziel2 ? fehlt(w2, i, n2) : fehlt(R.haus, i, n1);
     });
   }
+  // Markt: verkauft, was über der Grenze liegt
+  let marktGold = 0; const marktVerkauf = {};
+  let kapaz = 0; for (const id in s.plaetze) { const p = s.plaetze[id]; if (p.b === 'markt') kapaz += stufe(GEBAEUDE.markt.verkauf, p.lvl); }
+  if (kapaz > 0) {
+    const ueber = {}; let summe = 0;
+    for (const w in s.markt) { const g = CFG.marktGrenze[s.markt[w]]; if (g == null || !WAREN[w]) continue; const u = s.waren[w] - g * cap; if (u > 0) { ueber[w] = u; summe += u; } }
+    const menge = Math.min(kapaz * m, summe);
+    for (const w in ueber) { const x = menge * ueber[w] / summe; s.waren[w] -= x; marktVerkauf[w] = x / m; marktGold += x * (PREISE[w] || 0); }
+  }
+  s.gold += marktGold; s.gesamt.markt += marktGold; s.gesamt.gold += marktGold;
   // Unmut
   const u = CFG.unmut;
   if (s.zufrieden < u.grenze) s.unmut += dt; else if (s.zufrieden >= u.erholung) s.unmut = Math.max(0, s.unmut - 2 * dt);
   // Steuern
   const gold = steuer(s, ew) * m;
   s.gold += gold; s.gesamt.gold += gold;
-  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, gold: gold / m };
+  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, marktGold: marktGold / m, marktVerkauf };
   if (!s.auftragFertig && auftrag(s).length && auftrag(s).every(z => z.ok)) s.auftragFertig = true;
 }
 
@@ -197,6 +236,7 @@ function ausbauen(s, platzId) {
   p.bau = { ziel: z, rest: bauzeit(p.b, z), gesamt: bauzeit(p.b, z) };
   return null;
 }
+function marktSetzen(s, ware, st) { if (WAREN[ware] && [0, 1, 2].includes(st)) s.markt[ware] = st; }
 function pause(s, platzId) { const p = s.plaetze[platzId]; if (p && GEBAEUDE[p.b].arbeiter) p.pause = !p.pause; }
 
 // Gebiete
@@ -222,6 +262,7 @@ function auftrag(s) {
     if (id === 'zufrieden') return Math.round(s.zufrieden * 100);
     if (id === 'lager') return s.plaetze.lager ? s.plaetze.lager.lvl : 0;
     if (id === 'fachwerk') return hauser(s).filter(h => s.plaetze[h].fw).length;
+    if (id === 'buergerhaus') return hauser(s).filter(h => s.plaetze[h].bh).length;
     if (id === 'gebiete') return Object.values(s.gebiete).filter(g => g.fertig).length;
     if (id.startsWith('gesamt.')) return Math.floor(s.gesamt[id.slice(7)] || 0);
     return 0;
@@ -252,7 +293,7 @@ function aufholen(s, jetzt) {
 }
 
 const SPIEL = { neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
-  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk,
+  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, marktSetzen,
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
 })(this);

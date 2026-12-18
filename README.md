@@ -24,3 +24,5 @@ Automatisch im Handy-Browser und, auf claude.ai, im Claude-Konto. Offline läuft
 Phase 1 „Weiler“: Rathaus, Lagerhaus, Holzhütte, Holzfäller, Steinbruch, Jägerhütte, Brunnen, je 5 Stufen; Zufriedenheit aus Fleisch und Wasser; Steuern; Arbeiter mit Pause; erster Auftrag der Krone.
 
 Phase 2a „Dorf“: Aufstieg zum Dorf (Vogt); Sägewerk (Bretter), Bauernhof → Mühle → Bäckerei (Brot), Schäferei → Weberei (Kleidung), Kapelle; Hütten wachsen einzeln zu Fachwerkhäusern; Gebiete zum Erschließen auf der offenen Karte (Nordwald, Südwiesen, Westwald); Sprechblasen und Ketten-Anzeige; volles Lager stoppt Betriebe; Unmut mit Wegzug und Streik; zweiter Auftrag der Krone.
+
+Phase 2b „Marktflecken“: Aufstieg zum Marktflecken (Baron); Hopfengarten → Brauerei (Bier), Imkerei → Kerzenzieher (Kerzen); Marktplatz mit Markt (Verkauf pro Ware in drei Stufen) und Taverne (schenkt Bier für die ganze Stadt aus); Fachwerkhäuser wachsen zu Bürgerhäusern; Sumpf zum Trockenlegen mit 8 Bauplätzen; dritter Auftrag der Krone.

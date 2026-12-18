@@ -143,9 +143,15 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist 
 - **Bretter:** Ausbaustufen 4 und 5 und die neuen Dorf-Gebäude kosten Bretter aus dem Sägewerk statt Holz.
 - **Volles Lager:** Ein Betrieb stoppt, bis wieder Platz ist.
 - **Dienstgebäude** wie Kapelle oder Brunnen zählen für die ganze Stadt, ohne Umkreis.
-- **Markt (Phase 2b):** Pro Ware stellst du eine Grenze ein. Was darüber liegt, verkauft er nach und nach von selbst.
+- **Markt (Phase 2b):** Pro Ware gibt es drei Stufen: Nie, ab halb voll, ab fast voll (85 %). Was über der Grenze liegt, verkauft der Markt nach und nach von selbst.
 - **Kerzen** ersetzen Geschirr.
 - **Auftrag Dorf → Marktflecken:** 90 Einwohner, 6 Fachwerkhäuser, 75 % Zufriedenheit, 1.500 Brot, 2 Gebiete. (8 Fachwerkhäuser passten nicht auf die Bauplätze, deshalb 6.)
+- **Taverne:** Bier gibt es nur über die Taverne. Sie versorgt die ganze Stadt, braucht dafür aber laufend Bier aus der Brauerei (Hopfen und Getreide).
+- **Bürgerhaus:** Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zum Bürgerhaus (bis 35 Bewohner auf Stufe 5). Fehlt das lange, werden sie wieder zum Fachwerkhaus.
+- **Neuer Platz:** Fester Marktplatz mit 2 Plätzen nur für Markt und Taverne; der Sumpf wird trockengelegt und gibt 8 Bauplätze. (Geplant waren 6, das reichte aber nicht für Häuser und alle Betriebe.)
+- **Kein Abreißen** vorerst.
+- **Auftrag Marktflecken → Stadt:** 200 Einwohner, 5 Bürgerhäuser, 80 % Zufriedenheit, 6.000 Kerzen, 20.000 Gold aus dem Markt.
+- **Dauer laut Balance-Bot:** Wer alle 30 Minuten schaut, ist nach ca. 1,4 Tagen Marktflecken und erfüllt den Auftrag nach ca. 2,5 Tagen; bei Besuchen alle 2 Stunden nach ca. 3,6 und 5,4 Tagen.
 - **Reihenfolge:** Phase 2a Dorf (Brot, Kleidung, Bretter, Kapelle, Gebiete, Ketten-Anzeige, Unzufriedenheit), danach Phase 2b Marktflecken (Bier, Kerzen, Markt, Taverne).
 
 ## Bauphasen
