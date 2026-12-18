@@ -24,7 +24,7 @@ Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen.
 
 ## Kernschleife
 
-1. Rohstoffe gewinnen: Holz, Stein, Lehm, Erz, Getreide und so weiter.
+1. Rohstoffe gewinnen: Holz, Stein, Getreide, Wolle, Erz und so weiter.
 2. In Warenketten zu Gütern weiterverarbeiten: Brot, Kleidung, Bier, Werkzeug und so weiter.
 3. Die Wünsche der Bewohner erfüllen. Zufriedene Bewohner zahlen mehr Steuern, und Steuern bringen Gold.
 4. Mit Gold und Baustoffen neu bauen und ausbauen und neue Gebiete erschließen.
@@ -41,7 +41,7 @@ Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen.
 | Fleisch | Jägerhütte → **Fleisch** |
 | Bier | Hopfengarten → **Hopfen**, zusammen mit Getreide → Brauerei → **Bier** |
 | Kleidung | Schäferei → **Wolle** → Weberei → **Kleidung** |
-| Geschirr | Lehmgrube → **Lehm** → Töpferei → **Geschirr** |
+| Kerzen | Imkerei → **Wachs** → Kerzenzieher → **Kerzen** |
 | Eisen | Erzmine → **Erz**, zusammen mit Kohle → Schmelze → **Eisen** |
 | Werkzeug | Eisen und Kohle → Werkzeugschmied → **Werkzeug** |
 | Waffen | Eisen und Kohle → Waffenschmied → **Waffen** |
@@ -56,7 +56,7 @@ Diese Waren gibt es **nur in Tochterstädten**: Fisch aus dem Fischerdorf, Salz 
 |---|---|---|---|
 | Weiler | Bürgermeister | Fleisch, Holz zum Heizen im Winter, Brunnen | Holzhütte |
 | Dorf | Vogt | Brot, Kleidung, Kapelle | Fachwerkhaus |
-| Marktflecken | Baron | Bier, Geschirr, Markt, Taverne | Fachwerkhaus, groß |
+| Marktflecken | Baron | Bier, Kerzen, Markt, Taverne | Fachwerkhaus, groß |
 | Stadt | Graf | Fisch, Kirche, Heiler; Tochterstädte werden frei | Steinhaus |
 | Residenzstadt | Herzog | Wein, Salz, Badehaus | Bürgerhaus |
 | Königsstadt | König | Fertige Burg und letzter Auftrag der Krone | Bürgerhaus, prächtig |
@@ -70,12 +70,12 @@ Diese Waren gibt es **nur in Tochterstädten**: Fisch aus dem Fischerdorf, Salz 
 
 ## Gebäude
 
-- **Betriebe:** Holzfäller, Sägewerk, Köhlerei, Steinbruch, Bauernhof, Mühle, Bäckerei, Jägerhütte, Hopfengarten, Brauerei, Schäferei, Weberei, Lehmgrube, Töpferei, Erzmine, Schmelze, Werkzeugschmied, Waffenschmied.
+- **Betriebe:** Holzfäller, Sägewerk, Köhlerei, Steinbruch, Bauernhof, Mühle, Bäckerei, Jägerhütte, Hopfengarten, Brauerei, Schäferei, Weberei, Imkerei, Kerzenzieher, Erzmine, Schmelze, Werkzeugschmied, Waffenschmied.
 - **Dienstgebäude:** Brunnen, Kapelle, Kirche, Markt, Taverne, Heiler, Feuerwache, Badehaus, Kaserne mit Stadtwache.
 - **Verwaltung:** Rathaus (Zentrum), Lagerhaus (Ausbau erhöht den Lagerplatz pro Ware), Kontor (für Handelsrouten, ab „Stadt“).
 - **Wohnhäuser:** Sie bringen Einwohner und Steuern und wachsen mit dem Stadtrang mit.
 - **Ausbau:** Jedes Gebäude hat 5 Stufen. Jede Stufe produziert mehr, braucht mehr Arbeiter und sieht anders aus. Beim Bauernhof zum Beispiel: kleines Feld → 2 Felder → mit Scheune → mit Ochsengespann → Gutshof.
-- **Ortsbindung:** Manche Gebäude passen nur auf bestimmte Bauplätze. Die Mühle steht am Fluss, Holzfäller und Jäger am Wald, Steinbruch, Lehmgrube und Erzmine am Hang.
+- **Ortsbindung:** Manche Gebäude passen nur auf bestimmte Bauplätze. Die Mühle steht am Fluss, Holzfäller und Jäger am Wald, Steinbruch und Erzmine am Hang.
 - **Bauen:** Jeder Bau kostet Gold, Baustoffe und Bauzeit. Es gibt beliebig viele Baustellen gleichzeitig. Solange gebaut wird, steht ein Gerüst auf dem Platz.
 
 ## Arbeiter
@@ -135,12 +135,25 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist 
 - Der Spielstand wird im Claude-Konto gespeichert. Er bleibt bei Updates erhalten, und alte Spielstände werden bei Änderungen umgewandelt.
 - Der Quellcode liegt dauerhaft im Repo unter `burgwerk/`.
 
+## Entscheidungen für Phase 2
+
+- **Gebiete:** Land außerhalb deines Gebiets liegt unter einem Pergament-Schleier mit gestrichelter Grenze. Gebiet antippen, Kosten bestätigen, nach der Erkundungszeit lüftet sich der Schleier und neue Bauplätze erscheinen.
+- **Warenketten:** Sprechblasen auf der Karte zeigen, wo etwas fehlt oder das Lager voll ist. Antippen öffnet unten die Kette mit Zahlen und einem Lösungsvorschlag.
+- **Aufstieg zum Dorf:** Häuser wachsen einzeln. Eine Hütte wird zum Fachwerkhaus (mehr Bewohner), sobald sie Brot und Kleidung bekommt. Fehlt das lange, wird sie wieder zur Hütte.
+- **Bretter:** Ausbaustufen 4 und 5 und die neuen Dorf-Gebäude kosten Bretter aus dem Sägewerk statt Holz.
+- **Volles Lager:** Ein Betrieb stoppt, bis wieder Platz ist.
+- **Dienstgebäude** wie Kapelle oder Brunnen zählen für die ganze Stadt, ohne Umkreis.
+- **Markt (Phase 2b):** Pro Ware stellst du eine Grenze ein. Was darüber liegt, verkauft er nach und nach von selbst.
+- **Kerzen** ersetzen Geschirr.
+- **Auftrag Dorf → Marktflecken:** 90 Einwohner, 6 Fachwerkhäuser, 75 % Zufriedenheit, 1.500 Brot, 2 Gebiete. (8 Fachwerkhäuser passten nicht auf die Bauplätze, deshalb 6.)
+- **Reihenfolge:** Phase 2a Dorf (Brot, Kleidung, Bretter, Kapelle, Gebiete, Ketten-Anzeige, Unzufriedenheit), danach Phase 2b Marktflecken (Bier, Kerzen, Markt, Taverne).
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
 
 1. **Grundgerüst „Weiler“:** Lichtung mit Bauplätzen, Rathaus, Lager, Holzfäller, Steinbruch, Jägerhütte, Brunnen, Holzhütten, Steuern, Bauzeit, Ausbaustufen, Speichern, Offline-Fortschritt. *Ergebnis: Das erste spielbare Stück.*
-2. **Dorf und Marktflecken:** Ketten für Brot, Kleidung, Bier und Geschirr, Sägewerk, Dienstgebäude, Zufriedenheit mit ihren Stufen, Arbeiter mit Pause-Knopf, Aufträge der Krone, Gebietsfreischaltung.
+2. **Dorf und Marktflecken:** Ketten für Brot, Kleidung, Bier und Kerzen, Sägewerk, Dienstgebäude, Zufriedenheit mit ihren Stufen, Arbeiter mit Pause-Knopf, Aufträge der Krone, Gebietsfreischaltung.
 3. **Eisen und Verteidigung:** Erzmine, Köhlerei, Schmelze, Schmiede, Kaserne, Überfälle, Burgabschnitte.
 4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste.
 5. **Reich:** Tochterstädte, Kontor, Handelsrouten, Reichskarte.

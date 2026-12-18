@@ -8,10 +8,13 @@ h2{font:400 21px/1.1 "Lilita One",system-ui,sans-serif;margin:0}
 #karte{position:fixed;left:0;right:0;top:0;width:100%;height:100%;touch-action:none;display:block}
 body.geteilt #karte{height:48%}
 /* Kopfleiste */
-#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 6px) 6px 0;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;pointer-events:none;z-index:5}
-.chip{display:flex;align-items:center;gap:3px;background:var(--papier);border:2px solid var(--braun);border-radius:20px;padding:2px 8px 2px 4px;font-weight:800;font-size:13px;white-space:nowrap;box-shadow:0 2px 0 #0002}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 6px) 4px 0;display:flex;flex-wrap:wrap;gap:3px;justify-content:center;pointer-events:none;z-index:5}
+.chip{display:flex;align-items:center;gap:2px;background:var(--papier);border:2px solid var(--braun);border-radius:20px;padding:2px 6px 2px 3px;font-weight:800;font-size:13px;white-space:nowrap;box-shadow:0 2px 0 #0002}
 .chip.voll{background:#ffe2a0}
 .ico{width:18px;height:18px;flex:none;display:block}
+#hud .ico{width:16px;height:16px}
+@keyframes wippen{50%{transform:translateY(-3px)}}
+.blase{animation:wippen 1.6s ease-in-out infinite}
 #hinweis{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 72px);z-index:6;background:var(--braun);color:#fff;border-radius:14px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800}
 #hinweis button{background:var(--papier);color:var(--braun);border:0;border-radius:10px;padding:8px 12px;font-weight:800;min-height:40px}
 /* Leiste unten */
@@ -72,4 +75,18 @@ h3{font:400 17px "Lilita One",sans-serif;margin:12px 0 4px}
 .puls{animation:puls 1s infinite}
 @keyframes rauch{to{transform:translateY(-6px);opacity:.2}}
 .rauch{animation:rauch 2.5s ease-out infinite alternate}
-@media(prefers-reduced-motion:reduce){.puls,.rauch,.blatt{animation:none}}
+@media(prefers-reduced-motion:reduce){.puls,.rauch,.blatt,.blase{animation:none}}
+/* Phase 2: Warnungen, Ketten, Listen */
+.chip.warn{background:#ffd6c9;color:var(--rot)}
+p.text.warnung{color:var(--rot)}
+.kette{display:flex;align-items:stretch;gap:2px;margin:4px 0 8px}
+.kette .pfeil{align-self:center;font:400 22px "Lilita One",sans-serif;color:var(--braun2)}
+.glied{flex:1;background:#fff;border:2px solid var(--braun);border-radius:12px;padding:3px 2px 4px;text-align:center;font-weight:800;font-size:12px;cursor:pointer;display:grid;justify-items:center;gap:1px}
+.glied svg{width:100%;height:40px;display:block}
+.glied svg.ico{width:15px;height:15px;display:inline-block;vertical-align:-3px;margin-right:2px}
+.glied small{font-size:11.5px;color:var(--braun2)}
+.glied.rot{border-color:var(--rot);background:#fff1ec}
+.glied.rot small{color:var(--rot)}
+.glied.an{box-shadow:0 0 0 3px var(--gelb)}
+.item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:2px solid var(--braun);border-radius:12px;padding:8px 10px;margin:5px 0;font-weight:800;cursor:pointer;min-height:44px;text-align:left}
+.item small{color:var(--braun2);font-weight:700}

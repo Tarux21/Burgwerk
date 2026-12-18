@@ -37,5 +37,46 @@ ok(r.gekappt && Math.abs(r.zeit - 8 * 3600) < 1, 'Offline auf 8 h begrenzt');
 ok(S.pruefen(null, 5).gold === 60, 'leerer Spielstand -> neu');
 const alt = { gold: 5, waren: { holz: 1 }, plaetze: {}, gesamt: {} }; S.pruefen(alt, 0);
 ok(alt.waren.fleisch === 0 && alt.gesamt.holz === 0 && alt.zufrieden === 0.5, 'fehlende Felder ergänzt');
+// ---------- Phase 2a: Dorf ----------
+let d = S.neu(0); d.gold = 1e5; for (const w in d.waren) d.waren[w] = 0; d.waren.holz = 5000; d.waren.stein = 5000;
+ok(S.bauen(d, 'f1', 'saegewerk') === 'Ab Rang Dorf', 'Sägewerk erst im Dorf');
+ok(S.kannErschliessen(d, 'sued') === 'Ab Rang Dorf', 'Südwiesen erst im Dorf');
+ok(S.bauen(d, 'nf1', 'huette') === 'Gebiet noch nicht erschlossen', 'Platz im Nordwald gesperrt');
+ok(S.erschliessen(d, 'nord') === null, 'Nordwald erschließen'); S.vorspulen(d, 601);
+ok(d.gebiete.nord.fertig && S.bauen(d, 'nf1', 'huette') === null, 'Nordwald erschlossen, Platz nutzbar');
+d.plaetze.f2.lvl = 3; ok(S.kannAusbauen(d, 'f2') === 'Braucht Bretter (ab Dorf)', 'Stufe 4 braucht Bretter');
+ok(S.aufsteigen(d) === 'Auftrag noch nicht erfüllt', 'Aufstieg erst nach Auftrag');
+d.auftragFertig = true; ok(S.aufsteigen(d) === null && d.rang === 1 && !d.auftragFertig, 'Aufstieg zum Dorf');
+// Kette Getreide -> Mehl -> Brot mit genug Arbeitern
+for (const id of ['f3', 'f4', 'f5', 'f6']) { S.bauen(d, id, 'huette'); }
+S.vorspulen(d, 20); for (const id of ['f2', 'f3', 'f4', 'f5', 'f6', 'nf1']) d.plaetze[id].lvl = 3;
+S.bauen(d, 'nf2', 'bauernhof'); S.bauen(d, 'fl', 'muehle'); S.bauen(d, 'f1', 'baecker'); S.vorspulen(d, 91);
+ok(d.plaetze.fl.lvl === 1 && d.plaetze.f1.lvl === 1, 'Mühle und Bäckerei stehen');
+S.vorspulen(d, 120);
+ok(d.zuletzt.proBetrieb.nf2 > 3.9 && d.zuletzt.proBetrieb.fl > 3.9 && d.zuletzt.proBetrieb.f1 > 3.9, 'Kette läuft: je 4/min');
+ok(d.gesamt.mehl > 0 && d.gesamt.brot > 0, 'Mehl und Brot entstehen');
+// Mangel: Bauernhof pausieren -> Mühle meldet fehlendes Getreide
+S.pause(d, 'nf2'); d.waren.getreide = 0; S.vorspulen(d, 10);
+ok(d.zuletzt.zustand.fl === 'mangel:getreide', 'Mühle meldet Getreidemangel');
+S.pause(d, 'nf2');
+// Volles Lager stoppt den Betrieb
+d.waren.getreide = S.lagerPlatz(d); S.pause(d, 'fl'); S.vorspulen(d, 10);
+ok(d.zuletzt.zustand.nf2 === 'voll' && d.waren.getreide <= S.lagerPlatz(d) + 1e-9, 'Volles Lager stoppt Bauernhof');
+S.pause(d, 'fl');
+// Häuser wachsen einzeln: mit Brot und Kleidung -> Fachwerkhaus
+d.waren.brot = 100; d.waren.kleidung = 100; S.vorspulen(d, 125);
+const fw = S.hauser(d).filter(h => d.plaetze[h].fw).length;
+ok(fw === S.hauser(d).length, 'alle versorgten Hütten werden Fachwerkhäuser: ' + fw);
+ok(S.hausEinwohner(d.plaetze.f2) === 12, 'Fachwerkhaus Stufe 3 hat 12 Bewohner');
+// Nur halb so viel Kleidung wie nötig -> nur ein Teil der Häuser versorgt
+d.waren.brot = 1e4; d.waren.kleidung = 0; S.pause(d, 'f1');
+S.vorspulen(d, 1805); ok(S.hauser(d).every(h => !d.plaetze[h].fw), 'ohne Kleidung nach 30 min wieder Hütten');
+// Unmut: Wegzug und Streik
+const u = S.neu(0); u.unmut = 1800 + 34200 / 2; ok(Math.abs(S.wegzug(u) - 0.15) < 1e-9, 'Wegzug 15 % bei halbem Unmut');
+u.unmut = 8000; ok(S.streik(u), 'Streik nach langem Unmut');
+// Alter Spielstand aus Phase 1 lädt
+const v1 = { v: 1, t: 0, gold: 50, waren: { holz: 10, stein: 2, fleisch: 3 }, plaetze: { rathaus: { b: 'rathaus', lvl: 1 }, lager: { b: 'lagerhaus', lvl: 2 }, f2: { b: 'huette', lvl: 2 } }, zufrieden: 0.6, gesamt: { holz: 10, stein: 0, fleisch: 0, gold: 5 }, auftragFertig: true };
+S.pruefen(v1, 0); ok(v1.rang === 0 && v1.waren.brot === 0 && v1.gebiete && v1.unmut === 0 && S.einwohner(v1) === 6, 'Spielstand aus Phase 1 lädt');
+ok(S.aufsteigen(v1) === null && v1.rang === 1, 'erfüllter Auftrag aus Phase 1 erlaubt Aufstieg');
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);
