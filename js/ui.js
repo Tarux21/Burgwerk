@@ -50,9 +50,11 @@ const NAV = [
 // ---------- Karte: Ansicht, Ziehen, Zoomen ----------
 const svg = $('karte'), welt = $('welt');
 let ansicht = { x: 80, y: 200, w: 440 };
+function maxW() { const r = svg.getBoundingClientRect(); return Math.min(760, 1260 * Math.max(1, r.width) / Math.max(1, r.height)); }
 function ansichtSetzen() {
-  const r = svg.getBoundingClientRect(), h = ansicht.w * r.height / Math.max(1, r.width);
-  ansicht.w = Math.max(220, Math.min(760, ansicht.w));
+  const r = svg.getBoundingClientRect(), quer = r.height / Math.max(1, r.width);
+  ansicht.w = Math.max(220, Math.min(maxW(), ansicht.w));
+  const h = ansicht.w * quer;
   ansicht.x = Math.max(-260, Math.min(860 - ansicht.w, ansicht.x));
   ansicht.y = Math.max(-200, Math.min(1060 - h, ansicht.y));
   svg.setAttribute('viewBox', `${ansicht.x} ${ansicht.y} ${ansicht.w} ${h}`);
@@ -74,7 +76,7 @@ svg.addEventListener('pointermove', e => {
     const m1 = { x: (p[0].x + p[1].x) / 2 - r.left, y: (p[0].y + p[1].y) / 2 - r.top };
     const wx = start.ans.x + m0.x * k, wy = start.ans.y + m0.y * k;
     ansicht.w = start.ans.w * d0 / Math.max(10, d1);
-    const k2 = Math.max(220, Math.min(760, ansicht.w)) / r.width;
+    const k2 = Math.max(220, Math.min(maxW(), ansicht.w)) / r.width;
     ansicht.x = wx - m1.x * k2; ansicht.y = wy - m1.y * k2; ansichtSetzen();
   }
 });
@@ -88,7 +90,7 @@ const loslassen = e => {
   start = { ans: { ...ansicht }, p: [...zeiger.values()].map(p => ({ ...p })) };
 };
 svg.addEventListener('pointerup', loslassen); svg.addEventListener('pointercancel', loslassen);
-svg.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY > 0 ? 1.1 : 0.9, r = svg.getBoundingClientRect(), k = ansicht.w / r.width; const wx = ansicht.x + (e.clientX - r.left) * k, wy = ansicht.y + (e.clientY - r.top) * k; ansicht.w *= f; const k2 = Math.max(220, Math.min(760, ansicht.w)) / r.width; ansicht.x = wx - (e.clientX - r.left) * k2; ansicht.y = wy - (e.clientY - r.top) * k2; ansichtSetzen(); }, { passive: false });
+svg.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY > 0 ? 1.1 : 0.9, r = svg.getBoundingClientRect(), k = ansicht.w / r.width; const wx = ansicht.x + (e.clientX - r.left) * k, wy = ansicht.y + (e.clientY - r.top) * k; ansicht.w *= f; const k2 = Math.max(220, Math.min(maxW(), ansicht.w)) / r.width; ansicht.x = wx - (e.clientX - r.left) * k2; ansicht.y = wy - (e.clientY - r.top) * k2; ansichtSetzen(); }, { passive: false });
 new ResizeObserver(ansichtSetzen).observe(svg);
 
 // Was über einem Gebäude als Sprechblase erscheint
@@ -107,7 +109,6 @@ function karteZeichnen() {
   const teile = Gr.deko(D.PLAETZE);
   const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
   for (const pl of D.PLAETZE) {
-    if (pl.gebiet && !S.platzOffen(s, pl)) continue;
     const p = s.plaetze[pl.id];
     let inner = '';
     const gewaehlt = ui.auswahl === pl.id;
@@ -127,17 +128,17 @@ function karteZeichnen() {
     teile.push([pl.y, `<g class="platz" data-p="${pl.id}" transform="translate(${pl.x},${pl.y})" ${strich}>${inner}</g>`]);
   }
   teile.sort((a, b) => a[0] - b[0]);
-  // Schleier über unerforschtem Land, mit Schildern
-  const offen = [D.LICHTUNG];
-  let schilder = '';
+  // Noch nicht erschlossene Gebiete: gestrichelte Grenze und Schild
+  let schilder = '', grenzen = '';
   for (const id in D.GEBIETE) {
     const g = D.GEBIETE[id], st = s.gebiete[id];
-    if (st && st.fertig) { offen.push(g.form); continue; }
+    if (st && st.fertig) continue;
+    grenzen += Gr.gebietGrenze(g.form);
     const art = st ? 'erkunden' : (g.gesperrt || s.rang < g.ab) ? 'zu' : 'offen';
     const f = st ? 1 - st.rest / Math.max(1, st.gesamt) : 0;
     schilder += `<g class="platz" data-g="${id}" transform="translate(${g.form.x},${g.form.y + 20})" ${strich}><rect x="-70" y="-60" width="140" height="70" fill="transparent" stroke="none"/>${Gr.gebietSchild(g.name, art, f)}</g>`;
   }
-  welt.innerHTML = Gr.landschaft() + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + Gr.schleier(offen) + schilder;
+  welt.innerHTML = Gr.landschaft() + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
   kartenStand = kartenSignatur();
 }
 let kartenStand = '';
@@ -158,6 +159,7 @@ function tippen(id) {
     toast(D.GEBAEUDE[ui.setzen].name + ' wird gebaut'); ui.setzen = null; hinweis(); allesNeu(); return;
   }
   if (p) { ui.auswahl = id; oeffnen('info'); return; }
+  if (pl.gebiet && !S.platzOffen(s, pl)) return gebietTippen(pl.gebiet);
   if (!S.platzOffen(s, pl)) return toast(D.PLATZNAME[pl.typ] + ': ab Rang ' + D.RAENGE[pl.ab].name);
   ui.platz = id; oeffnen('bauen');
 }

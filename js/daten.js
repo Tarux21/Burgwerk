@@ -180,7 +180,7 @@ const GEBIETE = {
     form: { x: 300, y: 850, rx: 270, ry: 115 } },
   west: { name: 'Westwald', ab: 1, kosten: { gold: 600, bretter: 150, stein: 150 }, zeit: 3600, text: '2 Plätze am Wald, 3 freie Plätze',
     form: { x: -70, y: 520, rx: 140, ry: 230 } },
-  sumpf: { name: 'Sumpf', ab: 2, gesperrt: true, form: { x: -60, y: 860, rx: 150, ry: 110 } },
+  sumpf: { name: 'Sumpf', ab: 2, gesperrt: true, form: { x: -90, y: 880, rx: 135, ry: 105 } },
   huegel: { name: 'Burghügel', ab: 4, gesperrt: true, form: { x: 720, y: 260, rx: 130, ry: 150 } }
 };
 const LICHTUNG = { x: 300, y: 465, rx: 280, ry: 305 };

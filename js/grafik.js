@@ -242,7 +242,13 @@ function landschaft() {
   // Hang oben rechts
   s += `<path d="M360,120C420,90 520,110 600,180L640,420C590,400 540,380 470,390C430,330 400,260 360,120Z" fill="#b9b08f"/><path d="M380,150C430,130 500,150 560,200L590,360C550,350 510,345 475,350C450,290 420,230 380,150Z" fill="#cdc4a3"/>`;
   // Fluss
-  s += `<path d="M640,-60C560,120 620,260 560,420S600,640 520,800L560,1000" fill="none" stroke="${F.wasser}" stroke-width="46"/><path d="M640,-60C560,120 620,260 560,420S600,640 520,800L560,1000" fill="none" stroke="${F.wasser2}" stroke-width="10" opacity=".5"/>`;
+  s += `<path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser}" stroke-width="46"/><path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser2}" stroke-width="10" opacity=".5"/>`;
+  // Sumpf unten links
+  s += `<ellipse cx="-90" cy="880" rx="125" ry="95" fill="#7fa86a"/>`;
+  [[-130, 850, 34, 14], [-50, 890, 40, 15], [-100, 930, 28, 11], [-20, 840, 20, 8]].forEach(([x, y, rx, ry]) => { s += `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#5d8f7a" stroke="#4a6b52" stroke-width="2"/>`; });
+  [[-160, 875], [-80, 855], [-20, 905], [-120, 955], [0, 870], [-185, 830]].forEach(([x, y]) => { s += `<path d="M${x},${y}v-14M${x + 4},${y}v-10M${x - 4},${y}v-9" stroke="#4a6b52" stroke-width="2" stroke-linecap="round"/><ellipse cx="${x}" cy="${y - 16}" rx="2" ry="4" fill="${F.balken}"/>`; });
+  // Burghügel jenseits des Flusses
+  s += `<path d="M610,420C620,300 680,170 740,150C800,140 840,250 860,420Z" fill="#a9c47a"/><path d="M650,410C665,320 700,220 745,205C790,200 815,290 830,410Z" fill="#bcd68c"/>`;
   // Wege
   s += `<path d="M300,440C330,500 360,520 405,510M300,440C260,500 230,560 210,640M300,440C320,520 320,560 310,590M300,440C280,390 260,370 250,360M300,440C320,400 340,370 360,350M300,440C250,450 200,460 150,470M-40,900C80,760 200,700 300,640" fill="none" stroke="${F.weg}" stroke-width="10" stroke-linecap="round"/>`;
   return s;
@@ -273,16 +279,20 @@ function schleier(offen) {
     `<g mask="url(#schleierMaske)" style="pointer-events:none"><rect x="-600" y="-600" width="2000" height="2200" fill="#e9dcb4" opacity=".94"/><rect x="-600" y="-600" width="2000" height="2200" fill="url(#schraffur)" opacity=".55"/>` +
     `<g fill="none" stroke="${F.st}" stroke-width="2.5" stroke-dasharray="9 7">${rand}</g></g>`;
 }
+// Grenze eines noch nicht erschlossenen Gebiets
+function gebietGrenze(e) {
+  return `<ellipse cx="${e.x}" cy="${e.y}" rx="${e.rx}" ry="${e.ry}" fill="#fff8e0" fill-opacity=".18" stroke="${F.st}" stroke-width="2.5" stroke-dasharray="9 7" stroke-opacity=".7" style="pointer-events:none"/>`;
+}
 // Schild für ein Gebiet: Name, Zustand ("?" , Fortschritt, Schloss)
 function gebietSchild(name, art, f) {
   const w = Math.max(70, name.length * 8 + 34);
   let s = `<path d="M0,0V-22" stroke-width="3"/><rect x="${-w / 2}" y="-48" width="${w}" height="28" rx="6" fill="${art === 'zu' ? '#d9cfb4' : F.holzH}"/>`;
-  s += `<text x="0" y="-29" font-size="13" text-anchor="middle" fill="${F.st}" stroke="none" font-weight="800">${name}${art === 'offen' ? ' ?' : ''}</text>`;
-  if (art === 'zu') s += `<g transform="translate(${w / 2 - 2},-46)"><path d="M-4,0v-3a4,4 0 0 1 8,0v3M-6,0h12v8h-12z" fill="#fff" stroke-width="1.4"/></g>`;
+  s += `<text x="0" y="-29" font-size="13" text-anchor="middle" fill="${F.st}" stroke="none" font-weight="800">${name}</text>`;
+  if (art !== 'erkunden') s += `<g transform="translate(${w / 2 - 2},-46)"><path d="M-4,0v-3a4,4 0 0 1 8,0v3M-6,0h12v8h-12z" fill="#fff" stroke-width="1.4"/></g>`;
   if (art === 'erkunden') s += `<rect x="${-w / 2 + 6}" y="-18" width="${w - 12}" height="6" rx="3" fill="#00000055" stroke="none"/><rect x="${-w / 2 + 6}" y="-18" width="${(w - 12) * Math.max(0, Math.min(1, f))}" height="6" rx="3" fill="#ffcf3f" stroke="none"/>`;
   return s;
 }
 
-const GRAFIK = { F, G, geruest, platzMarke, landschaft, deko, schleier, gebietSchild, haus, baum, tanne, fels };
+const GRAFIK = { F, G, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
 root.GRAFIK = GRAFIK;
 })(this);

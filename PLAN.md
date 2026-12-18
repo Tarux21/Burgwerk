@@ -137,7 +137,7 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist 
 
 ## Entscheidungen für Phase 2
 
-- **Gebiete:** Land außerhalb deines Gebiets liegt unter einem Pergament-Schleier mit gestrichelter Grenze. Gebiet antippen, Kosten bestätigen, nach der Erkundungszeit lüftet sich der Schleier und neue Bauplätze erscheinen.
+- **Gebiete:** Die ganze Karte ist sichtbar. Neue Gebiete haben eine gestrichelte Grenze, ein Schild und Bauplätze mit Schloss. Gebiet oder Platz antippen, Kosten bestätigen, nach der Erkundungszeit werden die Bauplätze frei. (Anfangs lag dort ein Pergament-Schleier; auf Wunsch entfernt, damit man alles direkt sieht.)
 - **Warenketten:** Sprechblasen auf der Karte zeigen, wo etwas fehlt oder das Lager voll ist. Antippen öffnet unten die Kette mit Zahlen und einem Lösungsvorschlag.
 - **Aufstieg zum Dorf:** Häuser wachsen einzeln. Eine Hütte wird zum Fachwerkhaus (mehr Bewohner), sobald sie Brot und Kleidung bekommt. Fehlt das lange, wird sie wieder zur Hütte.
 - **Bretter:** Ausbaustufen 4 und 5 und die neuen Dorf-Gebäude kosten Bretter aus dem Sägewerk statt Holz.
