@@ -22,7 +22,7 @@ function versuch(b, neuAb = 2) {
     return false;
   }
   const ids = von(b).filter(id => !s.plaetze[id].bau && s.plaetze[id].lvl < S.maxStufe(b)).sort((a, c) => s.plaetze[a].lvl - s.plaetze[c].lvl);
-  const p = b === 'steinbruch' && s.rang >= 3 ? null : freiePlaetze(D.GEBAEUDE[b].platz)[0];
+  const p = b === 'steinbruch' && s.rang >= 3 ? null : freiePlaetze(D.GEBAEUDE[b].platz).filter(id => !(id.startsWith('hf') && b !== 'kontor' && b !== 'badehaus' && (!von('kontor').length || !von('badehaus').length)))[0];
   const alle = von(b), neuOk = !alle.length || (!imBau(b) && (!ids.length || s.plaetze[ids[0]].lvl >= neuAb));
   if (p && neuOk && !S.bauen(s, p, b)) { log.push([t, 'baut ' + b]); return true; }
   if (ids.length && !S.ausbauen(s, ids[0])) { log.push([t, b + ' -> ' + s.plaetze[ids[0]].bau.ziel]); return true; }
@@ -81,7 +81,23 @@ function besuch() {
       if (S.wachen(s) && !imBau('waffenschmied')) w.push(...kette('waffen', S.wachen(s) * D.CFG.wache.waffen * 1.2));
       if (freiePlaetze('hang').length === 0 && !s.gebiete.erzberg && !S.erschliessen(s, 'erzberg')) log.push([t, 'erschließt erzberg']);
     }
-    const fw = S.auftrag(s).find(z => z.id === 'fachwerk' || z.id === 'buergerhaus' || z.id === 'steinhaus');
+    if (s.rang >= 4) {
+      if (!s.gebiete.huegel && !S.erschliessen(s, 'huegel')) log.push([t, 'erschließt huegel']);
+      for (const x of ['wein', 'salz']) S.kontorSetzen(s, x, 2);
+      if (!von('kontor').length) w.unshift('kontor');
+      else if (z.kontorKauf && Object.values(z.kontorKauf).reduce((a, b) => a + b, 0) >= D.GEBAEUDE.kontor.kauf[s.plaetze[von('kontor')[0]].lvl - 1] * 0.95) w.unshift('kontor');
+      const bad = S.dienst(s, 'badehaus');
+      if (bad < r.ew) w.unshift('badehaus');
+      if (von('badehaus').some(id => z.zustand[id] === 'mangel:kohle') && !imBau('koehlerei')) w.unshift(...kette('kohle', 99));
+      if (!von('kontor').length && !freiePlaetze('frei').length) for (const g of ['nord', 'sued', 'west', 'sumpf']) if (!s.gebiete[g] && !S.erschliessen(s, g)) { log.push([t, 'erschließt ' + g]); break; }
+      if (s.gebiete.huegel && s.gebiete.huegel.fertig) {
+        // Für den nächsten Burgabschnitt fehlende Waren gezielt herstellen
+        const bl = s.plaetze.burg ? s.plaetze.burg.lvl : 0, k = D.GEBAEUDE.burg.kosten[bl];
+        if (k && !(s.plaetze.burg && s.plaetze.burg.bau)) for (const x in k) if (x !== 'gold' && s.waren[x] < k[x] && D.KETTEN[x] && !imBau(D.KETTEN[x].map(y => Object.keys(D.GEBAEUDE).find(g => D.GEBAEUDE[g].ware === y)).pop())) w.unshift(...kette(x, (z.verbraucht[x] || 0) + 0.1));
+        w.unshift('burg');
+      }
+    }
+    const fw = S.auftrag(s).find(z => z.id === 'fachwerk' || z.id === 'buergerhaus' || z.id === 'steinhaus' || z.id === 'patrizierhaus');
     if (fw && S.hauser(s).length < fw.ziel) w.unshift('huette');
     const unter = Object.values(r.arbeit).some(a => a.hat < a.bedarf);
     if (unter || r.frei < 2) w.push('huette');
@@ -90,7 +106,7 @@ function besuch() {
     let ok = false;
     for (const b of w) {
       if (b === 'lagerhaus') { if (!S.ausbauen(s, 'lager')) { log.push([t, 'Lager -> ' + s.plaetze.lager.bau.ziel]); ok = true; break; } continue; }
-      if (versuch(b, D.GEBAEUDE[b].platz === 'markt' || ['kirche', 'kaserne', 'stadtmauer'].includes(b) ? 99 : b === 'huette' ? 2 : 5)) { ok = true; break; }
+      if (versuch(b, D.GEBAEUDE[b].platz === 'markt' || ['kirche', 'kaserne', 'stadtmauer', 'burg', 'kontor', 'badehaus'].includes(b) ? 99 : b === 'huette' ? 2 : 5)) { ok = true; break; }
     }
     if (!ok) {
       if (freiePlaetze('frei').length === 0) for (const g of ['nord', 'sued', 'west', 'sumpf', 'erzberg']) if (!S.erschliessen(s, g)) { log.push([t, 'erschließt ' + g]); ok = true; break; }
@@ -109,8 +125,9 @@ while (t < ende && !(s.rang >= zielRang && s.auftragFertig)) {
 if (laut) for (const [z, a] of log) console.log(fmt(z).padStart(8), a);
 for (const [z, n] of meilen) console.log('Aufstieg zum ' + n + ' nach', fmt(z), '(' + (z / tag).toFixed(1) + ' Tage)');
 console.log(s.rang >= zielRang && s.auftragFertig ? 'Auftrag ' + D.AUFTRAEGE[s.rang].name + ' erfüllt nach' : 'Abbruch nach', fmt(t), '(' + (t / tag).toFixed(1) + ' Tage)');
-console.log('Einwohner', S.einwohner(s), 'Fachwerk', S.hauser(s).filter(h => s.plaetze[h].fw).length + '/' + S.hauser(s).length, 'Bürgerhaus', S.hauser(s).filter(h => s.plaetze[h].bh).length, 'Steinhaus', S.hauser(s).filter(h => s.plaetze[h].sh).length, 'Verteidigung', S.verteidigung(s), 'Zufriedenheit', Math.round(s.zufrieden * 100) + ' %', 'Unmut', Math.round(s.unmut), 'Gold', Math.round(s.gold));
+console.log('Einwohner', S.einwohner(s), 'Fachwerk', S.hauser(s).filter(h => s.plaetze[h].fw).length + '/' + S.hauser(s).length, 'Bürgerhaus', S.hauser(s).filter(h => s.plaetze[h].bh).length, 'Steinhaus', S.hauser(s).filter(h => s.plaetze[h].sh).length, 'Patrizier', S.hauser(s).filter(h => s.plaetze[h].ph).length, 'Burg', s.plaetze.burg ? s.plaetze.burg.lvl : 0, 'Verteidigung', S.verteidigung(s), 'Zufriedenheit', Math.round(s.zufrieden * 100) + ' %', 'Unmut', Math.round(s.unmut), 'Gold', Math.round(s.gold));
 console.log('Auftrag:', S.auftrag(s).map(z => z.text + ' ' + z.wert + '/' + z.ziel).join(', '));
 console.log('Gebäude:', Object.entries(s.plaetze).map(([id, p]) => p.b + p.lvl).join(' '));
 if (s.ueberfall && s.ueberfall.zahl) { const B = s.ueberfall.berichte; console.log('Überfälle', s.ueberfall.zahl, 'abgewehrt', s.gesamt.abgewehrt || 0, 'letzte:', B.map(b => b.name + ' ' + b.staerke + '/' + b.verteidigung + (b.sieg ? ' ✓' : ' ✗' + (b.schaden ? ' Schaden' : ''))).join(', ')); }
 if (process.argv.includes('-d')) { const z = s.zuletzt; console.log('Erfüllung', JSON.stringify(z.erfuellung), '\nZustand', JSON.stringify(z.zustand), '\nProd', JSON.stringify(z.prod), '\nWaren', JSON.stringify(s.waren), '\nFehlt', JSON.stringify(z.hausFehlt), '\nGebiete', JSON.stringify(s.gebiete), '\nFreie Plätze', D.PLAETZE.filter(p => !s.plaetze[p.id] && S.platzOffen(s, p)).map(p => p.id).join(' ')); }
+if (process.argv.includes('-w')) console.log('Waren', JSON.stringify(Object.fromEntries(Object.entries(s.waren).map(([k, v]) => [k, Math.round(v)]))), 'Lager', S.lagerPlatz(s), 'Burg', JSON.stringify(s.plaetze.burg), 'Prod', JSON.stringify(Object.fromEntries(Object.entries(s.zuletzt.prod).map(([k, v]) => [k, +(v * 60).toFixed(1)]))));

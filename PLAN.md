@@ -58,8 +58,8 @@ Diese Waren gibt es **nur in Tochterstädten**: Fisch aus dem Fischerdorf, Salz 
 | Dorf | Vogt | Brot, Kleidung, Kapelle | Fachwerkhaus |
 | Marktflecken | Baron | Bier, Kerzen, Markt, Taverne | Fachwerkhaus, groß |
 | Stadt | Graf | Fisch, Kirche, Heiler; Tochterstädte werden frei | Steinhaus |
-| Residenzstadt | Herzog | Wein, Salz, Badehaus | Bürgerhaus |
-| Königsstadt | König | Fertige Burg und letzter Auftrag der Krone | Bürgerhaus, prächtig |
+| Residenzstadt | Herzog | Wein, Salz, Badehaus | Patrizierhaus |
+| Königsstadt | König | Fertige Burg und letzter Auftrag der Krone | Patrizierhaus |
 
 - Es gibt eine einzige Bevölkerung, keine Bevölkerungsklassen. Jeder neue Rang bringt neue Wünsche für alle.
 - Aufstieg: Für den nächsten Titel stellt die Krone einen Auftrag, zum Beispiel „Liefere 200 Brot“, „Baue 3 Türme“ oder „Erreiche 150 Einwohner“.
@@ -102,9 +102,9 @@ Diese Waren gibt es **nur in Tochterstädten**: Fisch aus dem Fischerdorf, Salz 
 
 ## Die Burg
 
-Sie ist ein Großprojekt in Bauabschnitten:
-Palisade → Steinmauer → Tortürme → Wehrtürme → Bergfried → Palas.
-Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist Voraussetzung für den Königstitel.
+Sie ist ein Großbau auf dem Burghügel, ab der Residenzstadt, in 6 Abschnitten:
+Bergfried → Ringmauer → Torhaus → Palas → Ecktürme → Festsaal und Banner.
+Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg gehört zum letzten Auftrag der Krone (Königstitel). (Ersetzt den früheren Plan; Palisade, Steinmauer und Türme sind jetzt die Stadtmauer.)
 
 ## Ereignisse
 
@@ -169,6 +169,19 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist 
 - **Dauer laut Balance-Bot:** Alle 30 Minuten: Stadt nach ca. 2,3 Tagen, Auftrag erfüllt nach ca. 6,2 Tagen. Alle 2 Stunden: 4,4 und 7,0 Tage. Alle 4 Stunden: 8,3 und 12,2 Tage.
 - **Später:** Fisch und Tochterstädte (Reich-Reiter) kommen mit einem späteren Update; der Heiler schützt erst mit den Ereignissen (Phase 4) vor Seuchen.
 
+## Entscheidungen für die Residenzstadt
+
+- **Reihenfolge geändert:** Die Residenzstadt kommt vor den Ereignissen. Die Phasen unten sind deshalb nicht mehr streng in Zahlenfolge.
+- **Burghügel:** Neues Gebiet nordöstlich, ab Residenzstadt (12.000 Gold, 1.500 Bretter, 1.500 Stein, 150 Werkzeug, 6 Stunden). Ein Weg mit Brücke führt hinauf. Oben der Burgplatz, am Fuß 3 freie Bauplätze.
+- **Burg:** 6 Abschnitte, je 4–24 Stunden Bauzeit. Verteidigung nach Abschnitt 1–6: +40, +80, +120, +120, +200, +250. Ab dem Palas +10 % Steuern, der Festsaal bringt +10 % Zufriedenheit. Kosten: Gold, Bretter, Stein, Eisen, Werkzeug und für den Festsaal 1.500 Wein. (Kerzen und Kleidung waren geplant, die verbrauchen die Bürger aber vollständig.)
+- **Kontor:** Kauft Wein (6 Gold) und Salz (4 Gold) bei Fernhändlern. Pro Ware einstellbar: nie, bis halbes Lager (Vorgabe) oder bis volles Lager. Stufe 1–5 kauft 6–42 Stück pro Minute, nur solange Gold da ist. Wein und Salz kann man nicht auf dem Markt verkaufen.
+- **Badehaus:** Dienstgebäude für die ganze Stadt (80–520 Bürger), heizt mit Kohle (0,012 pro versorgtem Bürger und Minute). Ohne Kohle bleibt es kalt.
+- **Patrizierhaus:** Steinhäuser mit Wein, Salz und Badehaus wachsen zum Patrizierhaus (bis 80 Bewohner auf Stufe 5). Fehlt etwas, fallen sie zurück.
+- **Fremdes Heer:** Neuer, starker Angreifer ab der Residenzstadt (Stärke 0,45 je Einwohner). Die Burg zählt zur Verteidigung.
+- **Auftrag Residenzstadt → Königsstadt:** Burg fertig (6 Abschnitte), 450 Einwohner, 5 Patrizierhäuser, 85 % Zufriedenheit, Verteidigung 400. (6 Patrizierhäuser schaffte der Bot nicht: Bei rund 480 Einwohnern werden Fleisch und Brot knapp, weil die Karte keinen Platz für mehr Nahrungsbetriebe hat.)
+- **Dauer laut Balance-Bot (gesamtes Spiel bis König):** Alle 30 Minuten: Residenzstadt nach 6,2 Tagen, König nach 11,1 Tagen. Alle 2 Stunden: 7,0 und 13,3 Tage. Alle 4 Stunden: 12,2 und 18,0 Tage. Der Rest bis etwa einen Monat kommt mit dem Endspiel.
+- **Königsstadt:** Der Titel ist erreicht; neue Inhalte für den König kommen mit dem Endspiel.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -176,6 +189,7 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 1. **Grundgerüst „Weiler“:** Lichtung mit Bauplätzen, Rathaus, Lager, Holzfäller, Steinbruch, Jägerhütte, Brunnen, Holzhütten, Steuern, Bauzeit, Ausbaustufen, Speichern, Offline-Fortschritt. *Ergebnis: Das erste spielbare Stück.*
 2. **Dorf und Marktflecken:** Ketten für Brot, Kleidung, Bier und Kerzen, Sägewerk, Dienstgebäude, Zufriedenheit mit ihren Stufen, Arbeiter mit Pause-Knopf, Aufträge der Krone, Gebietsfreischaltung.
 3. **Eisen und Verteidigung:** Erzmine, Köhlerei, Schmelze, Schmiede, Kaserne, Überfälle, Burgabschnitte.
+3b. **Residenzstadt (vorgezogen):** Burghügel, Burg als Großbau, Kontor mit Wein und Salz, Badehaus, Patrizierhaus, fremdes Heer, Auftrag zum König.
 4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste.
 5. **Reich:** Tochterstädte, Kontor, Handelsrouten, Reichskarte.
 6. **Endspiel:** Königstitel, Großbauten, Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.

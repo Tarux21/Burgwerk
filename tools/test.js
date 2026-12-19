@@ -175,6 +175,62 @@ ok(S.reparieren(o, 'w1') === null && !o.plaetze.w1.kaputt, 'Reparieren');
 ok(S.maxStufe('stadtmauer') === 6 && S.maxStufe('baecker') === 5, 'Stadtmauer 6 Abschnitte');
 // Marktflecken-Spielstand ohne Überfall-Daten lädt
 const v3 = JSON.parse(JSON.stringify(m)); delete v3.ueberfall; delete v3.uhr; S.pruefen(v3, 0); ok(v3.ueberfall && v3.ueberfall.berichte && v3.uhr === 0, 'Marktflecken-Spielstand lädt');
+// ---------- Phase 4: Residenzstadt ----------
+{
+const rz = S.neu(0); rz.rang = 3; rz.auftragFertig = true; rz.gold = 1e6; for (const w in rz.waren) rz.waren[w] = 3000;
+rz.plaetze.lager.lvl = 5;
+ok(S.kannErschliessen(rz, 'huegel'), 'Burghügel erst ab Residenzstadt');
+ok(S.kannBauen(rz, 'f3', 'kontor') && S.kannBauen(rz, 'f3', 'badehaus'), 'Kontor und Badehaus erst ab Residenzstadt');
+ok(S.aufsteigen(rz) === null && rz.rang === 4 && D.RAENGE[4].wuensche.wein, 'Aufstieg zur Residenzstadt');
+ok(S.erschliessen(rz, 'huegel') === null, 'Burghügel freimachen'); S.vorspulen(rz, 21601, 60);
+ok(D.PLAETZE.filter(p => p.gebiet === 'huegel').length === 4 && S.platzOffen(rz, S.platz('burg')), 'Burghügel: Burgplatz und 3 Plätze');
+ok(S.kannBauen(rz, 'hf1', 'burg') === 'Passt nicht auf diesen Platz' && S.kannBauen(rz, 'burg', 'kontor') === 'Passt nicht auf diesen Platz', 'Burg nur auf dem Burgplatz');
+for (const w in rz.waren) rz.waren[w] = 3000;
+ok(S.bauen(rz, 'burg', 'burg') === null, 'Burg bauen');
+ok(S.maxStufe('burg') === 6 && !S.kannAbreissen(rz, 'burg') === false, 'Burg hat 6 Abschnitte, nicht abreißbar');
+// Burg-Vorteile
+const vb0 = S.verteidigung(rz), st0 = S.steuer(rz, 100);
+rz.plaetze.burg.bau = null; rz.plaetze.burg.lvl = 4;
+ok(S.verteidigung(rz) === vb0 + 120 && Math.abs(S.steuer(rz, 100) - st0 * 1.1) < 1e-9, 'Burg Abschnitt 4: Verteidigung +120, Steuern +10 %');
+ok(S.auftrag(rz).find(z => z.id === 'burg').wert === 4, 'Auftrag zählt Burg-Abschnitte');
+// Kontor kauft Wein und Salz bis zur Grenze
+rz.waren.wein = 0; rz.waren.salz = 0; rz.plaetze.hf1 = { b: 'kontor', lvl: 1, bau: null, pause: false };
+const g0 = rz.gold; S.vorspulen(rz, 600, 10);
+ok(rz.waren.wein > 0 && rz.waren.salz > 0 && rz.gold < g0 + 1e5, 'Kontor kauft Wein und Salz');
+S.kontorSetzen(rz, 'wein', 0); const w0 = rz.waren.wein; S.vorspulen(rz, 60, 10);
+ok(rz.waren.wein <= w0, 'Kontor: Wein auf Nie kauft nichts');
+S.kontorSetzen(rz, 'salz', 1); rz.waren.salz = 0; rz.gesamt.kontor = 0; rz.plaetze.hf1.lvl = 5; S.vorspulen(rz, 7200, 10);
+ok(rz.waren.salz <= S.lagerPlatz(rz) * 0.5 + 1 && rz.waren.salz > S.lagerPlatz(rz) * 0.4, 'Kontor kauft bis halb voll: ' + Math.round(rz.waren.salz));
+const arm = S.neu(0); arm.rang = 4; arm.gold = 10; arm.plaetze.f3 = { b: 'kontor', lvl: 3, bau: null, pause: false }; S.vorspulen(arm, 60, 10);
+ok(arm.gold >= -1e-9 && arm.waren.wein <= 10 / 6 + 1e-9 + 5, 'Kontor kauft nur mit Gold');
+// Badehaus braucht Kohle
+rz.plaetze.hf2 = { b: 'badehaus', lvl: 3, bau: null, pause: false }; rz.waren.kohle = 0; S.vorspulen(rz, 30, 10);
+ok(rz.zuletzt.zustand.hf2 === 'mangel:kohle' && rz.zuletzt.erfuellung.badehaus === 0, 'Badehaus ohne Kohle wirkt nicht');
+rz.waren.kohle = 1000; S.vorspulen(rz, 30, 10);
+ok(rz.zuletzt.erfuellung.badehaus > 0 && rz.waren.kohle < 1000, 'Badehaus heizt mit Kohle');
+// Patrizierhaus: Steinhäuser mit Wein, Salz und Badehaus
+const pz = S.neu(0); pz.rang = 4; pz.gold = 1e6; for (const w in pz.waren) pz.waren[w] = 4000; pz.plaetze.lager.lvl = 5; pz.kontor = { wein: 2, salz: 2 };
+pz.plaetze.f2 = { b: 'huette', lvl: 5, bau: null, pause: false, fw: true, bh: true, sh: true };
+for (const [id, b] of [['f1', 'brunnen'], ['f3', 'kapelle'], ['f4', 'taverne'], ['f5', 'kirche'], ['f6', 'heiler'], ['w1', 'badehaus']]) pz.plaetze[id] = { b, lvl: 5, bau: null, pause: false };
+pz.gebiete.huegel = { fertig: true };
+S.vorspulen(pz, 125, 5);
+ok(pz.plaetze.f2.ph && S.hausEinwohner(pz.plaetze.f2) === 80, 'Steinhaus wächst zum Patrizierhaus mit 80 Bewohnern');
+ok(S.auftrag(pz).find(z => z.id === 'patrizierhaus').wert === 1, 'Auftrag zählt Patrizierhäuser');
+pz.waren.wein = 0; pz.kontor.wein = 0; S.vorspulen(pz, 1805, 5);
+ok(!pz.plaetze.f2.ph && pz.plaetze.f2.sh, 'ohne Wein zurück zum Steinhaus');
+// Fremdes Heer nur ab Residenzstadt
+const hz = S.neu(0); hz.rang = 3; hz.ueberfall.zahl = 20; let heer = false;
+for (let i = 0; i < 200; i++) { hz.ueberfall.kommt = null; hz.ueberfall.naechster = 0; S.schritt(hz, 1); if (hz.ueberfall.kommt && hz.ueberfall.kommt.art === 'heer') heer = true; }
+ok(!heer, 'kein fremdes Heer in der Stadt');
+hz.rang = 4; for (let i = 0; i < 200; i++) { hz.ueberfall.kommt = null; hz.ueberfall.naechster = 0; S.schritt(hz, 1); if (hz.ueberfall.kommt && hz.ueberfall.kommt.art === 'heer') heer = true; }
+ok(heer, 'fremdes Heer in der Residenzstadt');
+// Markt verkauft keinen Wein; Königsstadt erreichbar
+ok(D.WAREN.wein.kauf && D.WAREN.salz.kauf, 'Wein und Salz sind Kaufwaren');
+const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) === null && kg.rang === 5 && S.auftrag(kg).length === 0, 'Aufstieg zum König');
+S.vorspulen(kg, 60, 10); ok(S.kannAufsteigen(kg), 'nach dem König kein weiterer Rang');
+// Stadt-Spielstand ohne Kontor lädt
+const v4 = JSON.parse(JSON.stringify(rz)); delete v4.kontor; S.pruefen(v4, 0); ok(v4.kontor && typeof v4.kontor === 'object', 'Stadt-Spielstand lädt');
+}
 // Abreißen: halbe Baustoffe zurück, kein Gold, Platz frei
 const ab = S.neu(0); ab.plaetze.f3 = { b: 'holzfaeller', lvl: 2, bau: null, pause: false };
 const erw = {}; for (const l of [1, 2]) for (const [w, n] of Object.entries(S.kosten('holzfaeller', l))) if (w !== 'gold') erw[w] = (erw[w] || 0) + n;

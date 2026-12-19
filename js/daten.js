@@ -2,7 +2,7 @@
 // Zeiten in Sekunden, Produktion und Verbrauch pro Minute.
 (function (root) {
 const CFG = {
-  version: 3,
+  version: 4,
   offlineMaxStunden: 8,
   steuerProEinwohner: 0.6,          // Gold pro Minute bei 100 % Faktor
   steuerFaktor: [0.3, 0.9],         // Faktor = a + b * Zufriedenheit
@@ -11,6 +11,10 @@ const CFG = {
   hausAufstieg: 120, hausAbstieg: 1800,
   // Taverne: Bier pro versorgtem Einwohner und Minute
   bierProEinwohner: 0.045,
+  // Badehaus heizt mit Kohle: Kohle pro versorgtem Einwohner und Minute
+  kohleProBadegast: 0.012,
+  // Kontor: Fernhändler verkaufen Wein und Salz. grenze: bis zu welchem Anteil des Lagers gekauft wird
+  kontor: { grenze: [null, 0.5, 1], preis: { wein: 6, salz: 4 } },
   // Markt: Grenze je Stufe als Anteil des Lagerplatzes (0 = nie verkaufen)
   marktGrenze: [null, 0.5, 0.85],
   // Ab Stadt: Ausbaustufen 4 und 5 der älteren Gebäude kosten zusätzlich Werkzeug (1 je so viel Gold)
@@ -24,7 +28,8 @@ const CFG = {
     arten: [
       { id: 'woelfe', name: 'Wölfe', faktor: 0.08, nur: ['fleisch'] },
       { id: 'raubritter', name: 'Raubritter', faktor: 0.2, ab: 2 },
-      { id: 'soeldner', name: 'Söldnerbande', faktor: 0.32, ab: 6 }] },
+      { id: 'soeldner', name: 'Söldnerbande', faktor: 0.32, ab: 6 },
+      { id: 'heer', name: 'Fremdes Heer', faktor: 0.45, abRang: 4 }] },
   // Unzufriedenheit eskaliert: unter "grenze" sammelt sich Unmut (Sekunden)
   unmut: { grenze: 0.4, erholung: 0.5, wegzugAb: 1800, wegzugVoll: 36000, wegzugMax: 0.3, streikAb: 7200, streikFaktor: 0.5 },
   start: {
@@ -52,10 +57,12 @@ const WAREN = {
   erz:      { name: 'Erz', ab: 3 },
   eisen:    { name: 'Eisen', ab: 3 },
   werkzeug: { name: 'Werkzeug', ab: 3 },
-  waffen:   { name: 'Waffen', ab: 3 }
+  waffen:   { name: 'Waffen', ab: 3 },
+  wein:     { name: 'Wein', ab: 4, kauf: true },
+  salz:     { name: 'Salz', ab: 4, kauf: true }
 };
 // Verkaufspreis am Markt in Gold je Einheit
-const PREISE = { holz: 0.5, stein: 0.8, fleisch: 1, bretter: 1.5, getreide: 0.6, mehl: 1, brot: 1.5, wolle: 0.8, kleidung: 3, hopfen: 0.8, bier: 2, wachs: 1, kerzen: 2.5, kohle: 1.2, erz: 1, eisen: 3, werkzeug: 6, waffen: 8 };
+const PREISE = { holz: 0.5, stein: 0.8, fleisch: 1, bretter: 1.5, getreide: 0.6, mehl: 1, brot: 1.5, wolle: 0.8, kleidung: 3, hopfen: 0.8, bier: 2, wachs: 1, kerzen: 2.5, kohle: 1.2, erz: 1, eisen: 3, werkzeug: 6, waffen: 8, wein: 4, salz: 2.5 };
 
 // Stadtränge. wuensche: Gewichte (zusammen 1). verbrauch: pro Einwohner und Minute.
 // haus: Waren, die ein Haus braucht, um zum Fachwerkhaus zu wachsen.
@@ -76,10 +83,16 @@ const RAENGE = [
     // In der Stadt essen die Leute vielfältiger: pro Kopf weniger Fleisch und Brot
     verbrauch: { fleisch: 0.15, brot: 0.1, kleidung: 0.04, kerzen: 0.03 },
     haus: ['brot', 'kleidung'], haus2: ['taverne', 'kerzen'], haus3: ['kirche', 'heiler'] },
-  { name: 'Residenzstadt', titel: 'Herzog' },
-  { name: 'Königsstadt', titel: 'König' }
+  { name: 'Residenzstadt', titel: 'Herzog',
+    wuensche: { fleisch: 0.08, wasser: 0.04, brot: 0.1, kleidung: 0.08, kapelle: 0.04, taverne: 0.08, kerzen: 0.08, kirche: 0.12, heiler: 0.1, wein: 0.1, salz: 0.08, badehaus: 0.1 },
+    verbrauch: { fleisch: 0.15, brot: 0.1, kleidung: 0.04, kerzen: 0.03, wein: 0.04, salz: 0.03 },
+    haus: ['brot', 'kleidung'], haus2: ['taverne', 'kerzen'], haus3: ['kirche', 'heiler'], haus4: ['wein', 'salz', 'badehaus'] },
+  { name: 'Königsstadt', titel: 'König',
+    wuensche: { fleisch: 0.08, wasser: 0.04, brot: 0.1, kleidung: 0.08, kapelle: 0.04, taverne: 0.08, kerzen: 0.08, kirche: 0.12, heiler: 0.1, wein: 0.1, salz: 0.08, badehaus: 0.1 },
+    verbrauch: { fleisch: 0.15, brot: 0.1, kleidung: 0.04, kerzen: 0.03, wein: 0.04, salz: 0.03 },
+    haus: ['brot', 'kleidung'], haus2: ['taverne', 'kerzen'], haus3: ['kirche', 'heiler'], haus4: ['wein', 'salz', 'badehaus'] }
 ];
-const WUNSCHNAME = { fleisch: 'Fleisch', wasser: 'Brunnen', brot: 'Brot', kleidung: 'Kleidung', kapelle: 'Kapelle', taverne: 'Taverne (Bier)', kerzen: 'Kerzen', kirche: 'Kirche', heiler: 'Heiler' };
+const WUNSCHNAME = { fleisch: 'Fleisch', wasser: 'Brunnen', brot: 'Brot', kleidung: 'Kleidung', kapelle: 'Kapelle', taverne: 'Taverne (Bier)', kerzen: 'Kerzen', kirche: 'Kirche', heiler: 'Heiler', wein: 'Wein', salz: 'Salz', badehaus: 'Badehaus' };
 
 // platz: Bauplatz-Typ. ab: nötiger Rang. arbeiter/prod/einwohner/... je Stufe 1–5.
 // ein: verbrauchte Ware je erzeugter Einheit, z. B. { holz: 2 } = 2 Holz für 1 Brett
@@ -91,12 +104,13 @@ const GEBAEUDE = {
     platzLager: [100, 250, 600, 1500, 4000],
     kosten: [{}, { gold: 80, holz: 60 }, { gold: 250, holz: 150, stein: 60 }, { gold: 700, bretter: 200, stein: 200 }, { gold: 2000, bretter: 500, stein: 600 }],
     zeit: [0, 180, 900, 3600, 10800] },
-  huette: { name: 'Holzhütte', name2: 'Fachwerkhaus', name3: 'Bürgerhaus', name4: 'Steinhaus', kat: 'wohnen', platz: 'frei',
+  huette: { name: 'Holzhütte', name2: 'Fachwerkhaus', name3: 'Bürgerhaus', name4: 'Steinhaus', name5: 'Patrizierhaus', kat: 'wohnen', platz: 'frei',
     text: 'Zuhause für deine Siedler. Bewohner zahlen Steuern und arbeiten in den Betrieben.',
     text2: 'Gut versorgte Bewohner haben ihre Hütte zum Fachwerkhaus ausgebaut.',
     text3: 'Wohlhabende Bewohner mit Bier und Kerzen leben im Bürgerhaus.',
     text4: 'Mit Kirche und Heiler in der Nähe bauen die Bürger ein Steinhaus mit Laden.',
-    einwohner: [4, 6, 8, 11, 14], einwohner2: [6, 9, 12, 16, 21], einwohner3: [10, 15, 20, 27, 35], einwohner4: [16, 24, 32, 42, 54],
+    text5: 'Mit Wein, Salz und Badehaus leben hier reiche Patrizier: Fachwerk-Obergeschoss, Erker und Garten.',
+    einwohner: [4, 6, 8, 11, 14], einwohner2: [6, 9, 12, 16, 21], einwohner3: [10, 15, 20, 27, 35], einwohner4: [16, 24, 32, 42, 54], einwohner5: [24, 36, 50, 64, 80],
     kosten: [{ holz: 10 }, { holz: 25, gold: 20 }, { holz: 50, stein: 15, gold: 60 }, { bretter: 50, stein: 40, gold: 150 }, { bretter: 100, stein: 90, gold: 350 }],
     zeit: [15, 60, 240, 900, 2700] },
   holzfaeller: { name: 'Holzfäller', kat: 'rohstoffe', platz: 'wald', ware: 'holz', prio: 2,
@@ -232,7 +246,27 @@ const GEBAEUDE = {
     abschnitte: ['Palisade', 'Holztor', 'Steinmauer', 'Tortürme', 'Wehrtürme', 'Wehrgang'],
     schutz: [10, 20, 40, 60, 90, 130],
     kosten: [{ gold: 1500, holz: 800 }, { gold: 2500, bretter: 600, werkzeug: 20 }, { gold: 5000, stein: 1500, werkzeug: 60 }, { gold: 8000, stein: 2000, eisen: 80, werkzeug: 100 }, { gold: 12000, stein: 3000, eisen: 150, werkzeug: 150 }, { gold: 18000, stein: 3800, eisen: 250, werkzeug: 250 }],
-    zeit: [3600, 7200, 14400, 21600, 28800, 43200] }
+    zeit: [3600, 7200, 14400, 21600, 28800, 43200] },
+  // Residenzstadt
+  kontor: { name: 'Kontor', kat: 'dienste', platz: 'frei', ab: 4,
+    text: 'Fernhändler bringen Wein und Salz gegen Gold. Du legst fest, bis zu welcher Menge gekauft wird.',
+    kauf: [6, 12, 20, 30, 42],
+    kosten: [{ gold: 4000, bretter: 500, stein: 600, werkzeug: 40 }, { gold: 8000, bretter: 850, stein: 1080, werkzeug: 60 }, { gold: 16000, bretter: 1500, stein: 1920, werkzeug: 120 }, { gold: 32000, bretter: 2500, stein: 3000, werkzeug: 200 }, { gold: 60000, bretter: 3500, stein: 3800, werkzeug: 320 }],
+    zeit: [1200, 3600, 9000, 21600, 43200] },
+  badehaus: { name: 'Badehaus', kat: 'dienste', platz: 'frei', dienst: 'badehaus', ab: 4,
+    text: 'Warmes Wasser für die ganze Stadt. Heizt laufend mit Kohle aus der Köhlerei.',
+    versorgt: [80, 160, 260, 380, 520],
+    kosten: [{ gold: 5000, bretter: 600, stein: 800 }, { gold: 10000, bretter: 1000, stein: 1440, werkzeug: 90 }, { gold: 20000, bretter: 1800, stein: 2560, werkzeug: 180 }, { gold: 40000, bretter: 3000, stein: 3500, werkzeug: 300 }, { gold: 75000, bretter: 3800, stein: 3800, werkzeug: 480 }],
+    zeit: [1800, 5400, 10800, 25200, 43200] },
+  burg: { name: 'Burg', kat: 'dienste', platz: 'burg', ab: 4,
+    text: 'Dein Herzogssitz auf dem Hügel. Sie wächst in 6 Abschnitten; jeder bringt Verteidigung oder einen Vorteil. Fertig ist sie Pflicht für den Königstitel.',
+    abschnitte: ['Bergfried', 'Ringmauer', 'Torhaus', 'Palas', 'Ecktürme', 'Festsaal und Banner'],
+    schutz: [40, 80, 120, 120, 200, 250],
+    steuerBonus: [0, 0, 0, 0.1, 0.1, 0.1],
+    zufriedenBonus: [0, 0, 0, 0, 0, 0.1],
+    kosten: [{ gold: 20000, stein: 2000, werkzeug: 150 }, { gold: 30000, stein: 3000, eisen: 150, werkzeug: 250 }, { gold: 45000, bretter: 2000, stein: 3500, eisen: 300, werkzeug: 350 },
+      { gold: 65000, bretter: 3000, stein: 3500, werkzeug: 450, eisen: 450 }, { gold: 90000, stein: 3500, eisen: 600, werkzeug: 600 }, { gold: 130000, bretter: 3500, stein: 3500, werkzeug: 800, eisen: 800, wein: 1500 }],
+    zeit: [14400, 21600, 28800, 43200, 57600, 86400] }
 };
 
 // Ketten für die Anzeige (Sprechblase antippen)
@@ -249,10 +283,7 @@ const KETTEN = {
 };
 
 // Vorschau auf spätere Phasen (im Baumenü gesperrt)
-const GESPERRT = [
-  { name: 'Burg', kat: 'dienste', ab: 'Residenzstadt' },
-  { name: 'Badehaus', kat: 'dienste', ab: 'Residenzstadt' }
-];
+const GESPERRT = [];
 
 // Bauplätze (Welt). gebiet: gehört zu einem Gebiet, das erst erschlossen werden muss. ab: nötiger Rang.
 const PLAETZE = [
@@ -313,9 +344,14 @@ const PLAETZE = [
   { id: 'ef4', x: 700, y: 800, typ: 'frei', gebiet: 'erzberg' },
   { id: 'ef5', x: 805, y: 795, typ: 'frei', gebiet: 'erzberg' },
   { id: 'ef6', x: 650, y: 880, typ: 'frei', gebiet: 'erzberg' },
-  { id: 'ef7', x: 760, y: 880, typ: 'frei', gebiet: 'erzberg' }
+  { id: 'ef7', x: 760, y: 880, typ: 'frei', gebiet: 'erzberg' },
+  // Burghügel (ab Residenzstadt): Burgplatz und 3 freie Plätze am Fuß
+  { id: 'burg', x: 735, y: 335, typ: 'burg', gebiet: 'huegel' },
+  { id: 'hf1', x: 630, y: 450, typ: 'frei', gebiet: 'huegel' },
+  { id: 'hf2', x: 740, y: 478, typ: 'frei', gebiet: 'huegel' },
+  { id: 'hf3', x: 850, y: 445, typ: 'frei', gebiet: 'huegel' }
 ];
-const PLATZNAME = { wald: 'Bauplatz am Wald', hang: 'Bauplatz am Hang', frei: 'Freier Bauplatz', fluss: 'Bauplatz am Fluss', markt: 'Platz am Marktplatz', mauer: 'Stadttor', tor: 'Platz am Stadttor' };
+const PLATZNAME = { wald: 'Bauplatz am Wald', hang: 'Bauplatz am Hang', frei: 'Freier Bauplatz', fluss: 'Bauplatz am Fluss', markt: 'Platz am Marktplatz', mauer: 'Stadttor', tor: 'Platz am Stadttor', burg: 'Burgplatz' };
 
 // Gebiete hinter dem Schleier. form: Ellipse, die nach dem Erschließen frei wird. ab: nötiger Rang.
 const GEBIETE = {
@@ -329,7 +365,8 @@ const GEBIETE = {
     form: { x: -70, y: 870, rx: 160, ry: 110 } },
   erzberg: { name: 'Erzberg', ab: 3, kosten: { gold: 5000, bretter: 1000, stein: 800 }, zeit: 14400, text: 'Brücke über den Fluss: 3 Hangplätze für Erzminen, 7 freie Plätze',
     form: { x: 760, y: 720, rx: 165, ry: 185 } },
-  huegel: { name: 'Burghügel', ab: 4, gesperrt: true, form: { x: 720, y: 260, rx: 130, ry: 150 } }
+  huegel: { name: 'Burghügel', ab: 4, kosten: { gold: 12000, bretter: 1500, stein: 1500, werkzeug: 150 }, zeit: 21600, text: 'Den Hügel freimachen: Platz für die Burg und 3 freie Bauplätze am Fuß',
+    form: { x: 740, y: 330, rx: 165, ry: 185 } }
 };
 const LICHTUNG = { x: 300, y: 465, rx: 280, ry: 305 };
 
@@ -357,7 +394,13 @@ const AUFTRAEGE = [
     { id: 'steinhaus', text: 'Steinhäuser', ziel: 6 },
     { id: 'zufrieden', text: 'Zufriedenheit in %', ziel: 80 },
     { id: 'gesamt.werkzeug', text: 'Werkzeug geschmiedet (gesamt)', ziel: 2500 },
-    { id: 'verteidigung', text: 'Verteidigung', ziel: 150 }] }
+    { id: 'verteidigung', text: 'Verteidigung', ziel: 150 }] },
+  { name: 'Von der Residenzstadt zur Königsstadt', ziele: [
+    { id: 'burg', text: 'Burg fertig (Abschnitte)', ziel: 6 },
+    { id: 'einwohner', text: 'Einwohner', ziel: 450 },
+    { id: 'patrizierhaus', text: 'Patrizierhäuser', ziel: 5 },
+    { id: 'zufrieden', text: 'Zufriedenheit in %', ziel: 85 },
+    { id: 'verteidigung', text: 'Verteidigung', ziel: 400 }] }
 ];
 
 const DATEN = { CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE };

@@ -5,7 +5,7 @@ const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEG
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
-    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {},
+    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
     uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 } };
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
@@ -23,6 +23,7 @@ function pruefen(s, jetzt) {
   if (typeof s.gesamt.gold !== 'number') s.gesamt.gold = 0;
   if (typeof s.gesamt.markt !== 'number') s.gesamt.markt = 0;
   if (!s.markt || typeof s.markt !== 'object') s.markt = {};
+  if (!s.kontor || typeof s.kontor !== 'object') s.kontor = {};
   if (!s.ueberfall || typeof s.ueberfall !== 'object') s.ueberfall = n.ueberfall;
   if (!Array.isArray(s.ueberfall.berichte)) s.ueberfall.berichte = [];
   if (typeof s.uhr !== 'number') s.uhr = 0;
@@ -40,12 +41,14 @@ function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerh
 function istFachwerk(p) { return p.b === 'huette' && !!p.fw; }
 function istBuergerhaus(p) { return p.b === 'huette' && !!p.bh; }
 function istSteinhaus(p) { return p.b === 'huette' && !!p.sh; }
-function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.sh ? g.einwohner4 : p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+function istPatrizierhaus(p) { return p.b === 'huette' && !!p.ph; }
+function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.ph ? g.einwohner5 : p.sh ? g.einwohner4 : p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+const HAUS_F = ['fw', 'bh', 'sh', 'ph'], HAUS_HZ = ['hz', 'hz2', 'hz3', 'hz4'];
 // Welche Hausstufe gerade zählt: die nächste, die wachsen kann, sonst die höchste erreichte
 function hausZiel(p, R) {
-  const F = ['fw', 'bh', 'sh'], W = [R.haus, R.haus2, R.haus3];
-  for (let k = 0; k < 3; k++) if (W[k] && !p[F[k]] && (k === 0 || p[F[k - 1]])) return k;
-  let k = 0; while (k < 2 && W[k + 1] && p[F[k + 1]]) k++;
+  const F = HAUS_F, W = [R.haus, R.haus2, R.haus3, R.haus4];
+  for (let k = 0; k < F.length; k++) if (W[k] && !p[F[k]] && (k === 0 || p[F[k - 1]])) return k;
+  let k = 0; while (k < F.length - 1 && W[k + 1] && p[F[k + 1]]) k++;
   return k;
 }
 function maxStufe(b) { const g = GEBAEUDE[b]; return g.kosten ? g.kosten.length : 1; }
@@ -80,11 +83,14 @@ function kettenStufe(ware) {
 // Verteidigung: Bürgerwehr + Stadtmauer + Stadtwache (mit Waffen stärker)
 function wachen(s) { const { arbeit } = verteilen(s); let n = 0; for (const id in arbeit) if (GEBAEUDE[s.plaetze[id].b].wache) n += arbeit[id].hat; return n; }
 function verteidigungTeile(s) {
-  let mauer = 0; for (const id in s.plaetze) { const p = s.plaetze[id], g = GEBAEUDE[p.b]; if (g.schutz && p.lvl > 0) mauer += stufe(g.schutz, p.lvl); }
+  let mauer = 0, burg = 0; for (const id in s.plaetze) { const p = s.plaetze[id], g = GEBAEUDE[p.b]; if (g.schutz && p.lvl > 0) { if (p.b === 'burg') burg += stufe(g.schutz, p.lvl); else mauer += stufe(g.schutz, p.lvl); } }
   const w = wachen(s), ok = s.waffenOk ?? 1, C = CFG.wache;
-  return { buerger: s.rang >= 3 ? CFG.buergerwehr : 0, mauer, wachen: w, wache: Math.round(w * (C.ohneWaffen + (C.mitWaffen - C.ohneWaffen) * ok)) };
+  return { buerger: s.rang >= 3 ? CFG.buergerwehr : 0, mauer, burg, wachen: w, wache: Math.round(w * (C.ohneWaffen + (C.mitWaffen - C.ohneWaffen) * ok)) };
 }
-function verteidigung(s) { const v = verteidigungTeile(s); return v.buerger + v.mauer + v.wache; }
+function verteidigung(s) { const v = verteidigungTeile(s); return v.buerger + v.mauer + v.burg + v.wache; }
+// Vorteile der Burg je nach Abschnitt
+function burgStufe(s) { let l = 0; for (const id in s.plaetze) if (s.plaetze[id].b === 'burg') l = Math.max(l, s.plaetze[id].lvl); return l; }
+function burgBonus(s, art) { return stufe(GEBAEUDE.burg[art], burgStufe(s)); }
 function zufall(s) { s.zufall = (s.zufall * 1103515245 + 12345) % 2147483648; return s.zufall / 2147483648; }
 
 // Arbeiter automatisch verteilen: nach Priorität (Nahrung zuerst). Pausierte Betriebe bekommen keine.
@@ -111,7 +117,7 @@ function raten(s) {
   return { arbeit, frei, ew, moeglich, verbrauch };
 }
 
-function steuer(s, ew) { return ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * s.zufrieden); }
+function steuer(s, ew) { return ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * s.zufrieden) * (1 + burgBonus(s, 'steuerBonus')); }
 
 function schritt(s, dt) {
   const m = dt / 60, cap = lagerPlatz(s);
@@ -150,6 +156,20 @@ function schritt(s, dt) {
       prod[g.ware] += menge / m; proBetrieb[id] = menge / m;
     }
   }
+  // Kontor: Fernhändler verkaufen Wein und Salz bis zur eingestellten Grenze
+  let kontorGold = 0; const kontorKauf = {};
+  let kauf = 0; for (const id in s.plaetze) { const p = s.plaetze[id]; if (p.b === 'kontor') kauf += stufe(GEBAEUDE.kontor.kauf, p.lvl); }
+  if (kauf > 0) {
+    const fehlt = {}; let summe = 0;
+    for (const w in CFG.kontor.preis) { const g = CFG.kontor.grenze[s.kontor[w] ?? 1]; if (g == null) continue; const f = g * cap - s.waren[w]; if (f > 0) { fehlt[w] = f; summe += f; } }
+    const menge = Math.min(kauf * m, summe);
+    for (const w in fehlt) {
+      let x = menge * fehlt[w] / summe; const preis = CFG.kontor.preis[w];
+      x = Math.max(0, Math.min(x, s.gold / preis));
+      s.waren[w] += x; s.gold -= x * preis; kontorGold += x * preis; kontorKauf[w] = x / m;
+    }
+    s.gesamt.kontor = (s.gesamt.kontor || 0) + kontorGold;
+  }
   // Verbrauch und Wünsche
   const ew = r.ew, wunsch = rang(s).wuensche, gedeckt = {}, verbraucht = {};
   for (const w in r.verbrauch) {
@@ -166,6 +186,15 @@ function schritt(s, dt) {
     bierGedeckt = bedarf > 0 ? genommen / bedarf : 1;
     if (bierGedeckt < 0.999) for (const id in s.plaetze) if (s.plaetze[id].b === 'taverne' && s.plaetze[id].lvl > 0) zustand[id] = 'mangel:bier';
   }
+  // Badehaus heizt mit Kohle
+  let kohleGedeckt = 1;
+  const bad = dienst(s, 'badehaus');
+  if (bad > 0) {
+    const bedarf = Math.min(bad, ew) * CFG.kohleProBadegast * m, genommen = Math.min(bedarf, s.waren.kohle);
+    s.waren.kohle -= genommen; verbraucht.kohle = (verbraucht.kohle || 0) + genommen / m;
+    kohleGedeckt = bedarf > 0 ? genommen / bedarf : 1;
+    if (kohleGedeckt < 0.999) for (const id in s.plaetze) if (s.plaetze[id].b === 'badehaus' && s.plaetze[id].lvl > 0) zustand[id] = 'mangel:kohle';
+  }
   // Stadtwache braucht Waffen
   const w = wachen(s);
   if (w > 0) {
@@ -178,27 +207,29 @@ function schritt(s, dt) {
   const istDienst = k => Object.values(GEBAEUDE).some(g => g.dienst === k);
   for (const k in wunsch) {
     if (k === 'taverne') erfuellung[k] = ew ? Math.min(1, tav / ew) * (tav > 0 ? bierGedeckt : 0) : 1;
+    else if (k === 'badehaus') erfuellung[k] = ew ? Math.min(1, bad / ew) * (bad > 0 ? kohleGedeckt : 0) : 1;
     else if (istDienst(k)) erfuellung[k] = ew ? Math.min(1, dienst(s, k) / ew) : 1;
     else erfuellung[k] = ew ? (gedeckt[k] ?? 1) : 1;
   }
   let ziel = 0; for (const k in wunsch) ziel += wunsch[k] * erfuellung[k];
+  ziel = Math.min(1, ziel + burgBonus(s, 'zufriedenBonus'));
   s.zufrieden += (ziel - s.zufrieden) * Math.min(1, dt / CFG.zufriedenheitTraegheit);
   // Häuser wachsen einzeln (ab Dorf): die ersten n Häuser sind versorgt.
   // Stufe 1 Fachwerkhaus braucht rang.haus, Stufe 2 Bürgerhaus zusätzlich rang.haus2, Stufe 3 Steinhaus zusätzlich rang.haus3.
   const R = rang(s), hs = hauser(s), versorgtHaus = {}, hausFehlt = {};
   const anteilVon = w => (w in gedeckt ? gedeckt[w] : (erfuellung[w] ?? 0));
   if (R.haus) {
-    const F = ['fw', 'bh', 'sh'], HZ = ['hz', 'hz2', 'hz3'], brauch = [];
+    const F = HAUS_F, HZ = HAUS_HZ, N = F.length, brauch = [];
     let acc = [];
-    for (const ws of [R.haus, R.haus2, R.haus3]) { acc = ws && acc ? acc.concat(ws) : null; brauch.push(acc); }
+    for (const ws of [R.haus, R.haus2, R.haus3, R.haus4]) { acc = ws && acc ? acc.concat(ws) : null; brauch.push(acc); }
     const n = brauch.map(ws => ws ? Math.floor(Math.min(...ws.map(anteilVon)) * hs.length + 1e-9) : 0);
     const fehlt = (ws, i, k) => i < k ? null : ws.reduce((x, w) => anteilVon(w) < anteilVon(x) ? w : x, ws[0]);
     hs.forEach((id, i) => {
       const p = s.plaetze[id];
       // Stufen, die es im aktuellen Rang nicht gibt, fallen weg
-      for (let k = 2; k >= 0; k--) if (!brauch[k] && p[F[k]]) { p[F[k]] = false; p[HZ[k]] = 0; }
-      for (let k = 0; k < 3; k++) {
-        if (!brauch[k] || (k > 0 && !p[F[k - 1]]) || (k < 2 && p[F[k + 1]])) continue;
+      for (let k = N - 1; k >= 0; k--) if (!brauch[k] && p[F[k]]) { p[F[k]] = false; p[HZ[k]] = 0; }
+      for (let k = 0; k < N; k++) {
+        if (!brauch[k] || (k > 0 && !p[F[k - 1]]) || (k < N - 1 && p[F[k + 1]])) continue;
         const ok = i < n[k];
         p[HZ[k]] = (p[HZ[k]] || 0) + (ok ? dt : -dt);
         if (!p[F[k]]) { if (p[HZ[k]] >= CFG.hausAufstieg) { p[F[k]] = true; p[HZ[k]] = 0; } else p[HZ[k]] = Math.max(0, p[HZ[k]]); }
@@ -227,7 +258,7 @@ function schritt(s, dt) {
   s.gold += gold; s.gesamt.gold += gold;
   s.uhr += dt;
   if (s.rang >= 3) ueberfallSchritt(s, dt, ew);
-  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, marktGold: marktGold / m, marktVerkauf };
+  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, marktGold: marktGold / m, marktVerkauf, kontorGold: kontorGold / m, kontorKauf };
   if (!s.auftragFertig && auftrag(s).length && auftrag(s).every(z => z.ok)) s.auftragFertig = true;
 }
 
@@ -237,7 +268,7 @@ function ueberfallSchritt(s, dt, ew) {
   if (!u.kommt) {
     u.naechster -= dt;
     if (u.naechster > 0) return;
-    const arten = C.arten.filter(a => (a.ab || 0) <= u.zahl);
+    const arten = C.arten.filter(a => (a.ab || 0) <= u.zahl && (a.abRang || 0) <= s.rang);
     const a = u.zahl < 2 ? C.arten[0] : arten[Math.floor(zufall(s) * arten.length)];
     const staerke = Math.round(Math.max(15, ew * a.faktor) * (0.85 + 0.3 * zufall(s)));
     u.kommt = { art: a.id, name: a.name, staerke, rest: C.vorwarnung };
@@ -355,6 +386,7 @@ function abreissen(s, platzId) {
   return null;
 }
 function marktSetzen(s, ware, st) { if (WAREN[ware] && [0, 1, 2].includes(st)) s.markt[ware] = st; }
+function kontorSetzen(s, ware, st) { if (CFG.kontor.preis[ware] && [0, 1, 2].includes(st)) s.kontor[ware] = st; }
 function pause(s, platzId) { const p = s.plaetze[platzId]; if (p && GEBAEUDE[p.b].arbeiter) p.pause = !p.pause; }
 
 // Gebiete
@@ -382,6 +414,8 @@ function auftrag(s) {
     if (id === 'fachwerk') return hauser(s).filter(h => s.plaetze[h].fw).length;
     if (id === 'buergerhaus') return hauser(s).filter(h => s.plaetze[h].bh).length;
     if (id === 'steinhaus') return hauser(s).filter(h => s.plaetze[h].sh).length;
+    if (id === 'patrizierhaus') return hauser(s).filter(h => s.plaetze[h].ph).length;
+    if (id === 'burg') return burgStufe(s);
     if (id === 'verteidigung') return verteidigung(s);
     if (id === 'gebiete') return Object.values(s.gebiete).filter(g => g.fertig).length;
     if (id.startsWith('gesamt.')) return Math.floor(s.gesamt[id.slice(7)] || 0);
@@ -414,7 +448,7 @@ function aufholen(s, jetzt) {
 }
 
 const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
-  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, marktSetzen, maxStufe, hausZiel,
+  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, istPatrizierhaus, marktSetzen, kontorSetzen, burgStufe, burgBonus, maxStufe, hausZiel,
   wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
