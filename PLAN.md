@@ -154,6 +154,21 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg ist 
 - **Dauer laut Balance-Bot:** Wer alle 30 Minuten schaut, ist nach ca. 1,4 Tagen Marktflecken und erfüllt den Auftrag nach ca. 2,5 Tagen; bei Besuchen alle 2 Stunden nach ca. 3,6 und 5,4 Tagen.
 - **Reihenfolge:** Phase 2a Dorf (Brot, Kleidung, Bretter, Kapelle, Gebiete, Ketten-Anzeige, Unzufriedenheit), danach Phase 2b Marktflecken (Bier, Kerzen, Markt, Taverne).
 
+## Entscheidungen für Phase 3 (Stadt)
+
+- **Überfälle:** Ab 2 Stunden nach dem Aufstieg zur Stadt, danach alle 4–8 Stunden. Ein Countdown (15 Minuten) kündigt sie an, oben erscheint ein roter Hinweis. Danach wird automatisch abgerechnet: eine kurze Kampfszene am Stadttor und ein Bericht. Die ersten zwei sind Wölfe (stehlen nur Fleisch), dann Raubritter, ab dem 6. Überfall auch Söldnerbanden.
+- **Verliert die Stadt,** werden bis zu 50 % der drei häufigsten Waren und Gold geraubt. Ist die Verteidigung unter der halben Angriffsstärke, wird zusätzlich ein Betrieb beschädigt: er steht still, bis er repariert ist (25 % der Baukosten).
+- **Verteidigung** = Bürgerwehr (10) + Stadtmauer + Stadtwache. Jede Wache aus der Kaserne zählt 4 mit Waffen, 1,5 ohne, und braucht 1,2 Waffen pro Stunde.
+- **Stadtmauer:** Ein fester Platz am Stadttor im Süden. Sie wächst in 6 Abschnitten (Palisade, Holztor, Steinmauer, Tortürme, Wehrtürme, Wehrgang) als Ring um die Stadt. Die Burg auf dem Hügel kommt mit der Residenzstadt. Kaserne und Waffenschmied stehen auf zwei festen Plätzen am Tor.
+- **Werkzeug ist Baustoff:** Erzmine → Erz, Köhlerei (Holz) → Kohle, Schmelze → Eisen, Werkzeugschmied → Werkzeug, Waffenschmied → Waffen. Ab der Stadt kosten Stufe 4 und 5 aller älteren Gebäude zusätzlich Werkzeug (1 je 100 Gold). Die neuen Stadt-Gebäude brauchen Werkzeug erst ab Stufe 2.
+- **Steinhaus:** Bürgerhäuser mit Kirche und Heiler wachsen zum Steinhaus (bis 54 Bewohner auf Stufe 5).
+- **Erzberg:** Neues Gebiet östlich des Flusses, über eine Brücke. 3 Hangplätze für Erzminen und 7 freie Plätze. (Geplant waren 5 freie, das reichte nicht.)
+- **Faire Verteilung:** Reicht eine Ware nicht für alle Betriebe, bekommt jeder anteilig etwas (gilt für alle Ränge).
+- **Ausgleich für mehr Bewohner:** In der Stadt essen und verbrauchen die Bürger pro Kopf etwas weniger; Brunnen, Kapelle und Taverne versorgen auf Stufe 4 und 5 mehr Leute; Bauernhof und Brauerei liefern mehr; Bier pro Einwohner 0,045 statt 0,06.
+- **Auftrag Stadt → Residenzstadt:** 300 Einwohner, 6 Steinhäuser, 80 % Zufriedenheit, 2.500 Werkzeug geschmiedet, Verteidigung 150.
+- **Dauer laut Balance-Bot:** Alle 30 Minuten: Stadt nach ca. 2,3 Tagen, Auftrag erfüllt nach ca. 6,2 Tagen. Alle 2 Stunden: 4,4 und 7,0 Tage. Alle 4 Stunden: 8,3 und 12,2 Tage.
+- **Später:** Fisch und Tochterstädte (Reich-Reiter) kommen mit einem späteren Update; der Heiler schützt erst mit den Ereignissen (Phase 4) vor Seuchen.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.

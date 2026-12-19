@@ -97,3 +97,16 @@ p.text.warnung{color:var(--rot)}
 .mstufen button{min-height:44px;border:2px solid var(--braun);border-radius:10px;background:#fff;font:400 18px "Lilita One",sans-serif;cursor:pointer}
 .mstufen button.an{background:var(--gelb)}
 .mstufen.kopf{font-size:11px;color:var(--braun2);text-align:center;margin-bottom:0}
+/* Überfälle */
+.kampf .feinde{animation:kampfWackeln .35s ease-in-out infinite alternate}
+.kampf .funken{animation:funken .25s steps(2) infinite}
+@keyframes kampfWackeln{from{transform:translate(0,0)}to{transform:translate(4px,-2px)}}
+@keyframes funken{0%{opacity:1}100%{opacity:0}}
+.anmarsch{animation:anmarsch .6s ease-in-out infinite alternate}
+@keyframes anmarsch{from{opacity:1}to{opacity:.8}}
+.item.bericht{display:block;text-align:left}
+.item.bericht span{display:block}
+.item.bericht small{display:block;margin-top:3px;line-height:1.35}
+.item.bericht .ico{vertical-align:-3px;margin-right:4px}
+.item.bericht.verloren{border-color:#b8432c;background:#fff3ef}
+.chip[data-hud]{cursor:pointer}

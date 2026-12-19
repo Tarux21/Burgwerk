@@ -5,7 +5,8 @@ const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEG
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
-    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {} };
+    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {},
+    uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 } };
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
   return s;
@@ -22,6 +23,10 @@ function pruefen(s, jetzt) {
   if (typeof s.gesamt.gold !== 'number') s.gesamt.gold = 0;
   if (typeof s.gesamt.markt !== 'number') s.gesamt.markt = 0;
   if (!s.markt || typeof s.markt !== 'object') s.markt = {};
+  if (!s.ueberfall || typeof s.ueberfall !== 'object') s.ueberfall = n.ueberfall;
+  if (!Array.isArray(s.ueberfall.berichte)) s.ueberfall.berichte = [];
+  if (typeof s.uhr !== 'number') s.uhr = 0;
+  if (typeof s.zufall !== 'number') s.zufall = 12345;
   for (const id in s.plaetze) if (!GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
   s.v = CFG.version;
   return s;
@@ -34,7 +39,16 @@ const rang = s => RAENGE[s.rang] || RAENGE[0];
 function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerhaus.platzLager, l ? l.lvl : 1); }
 function istFachwerk(p) { return p.b === 'huette' && !!p.fw; }
 function istBuergerhaus(p) { return p.b === 'huette' && !!p.bh; }
-function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+function istSteinhaus(p) { return p.b === 'huette' && !!p.sh; }
+function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.sh ? g.einwohner4 : p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+// Welche Hausstufe gerade zählt: die nächste, die wachsen kann, sonst die höchste erreichte
+function hausZiel(p, R) {
+  const F = ['fw', 'bh', 'sh'], W = [R.haus, R.haus2, R.haus3];
+  for (let k = 0; k < 3; k++) if (W[k] && !p[F[k]] && (k === 0 || p[F[k - 1]])) return k;
+  let k = 0; while (k < 2 && W[k + 1] && p[F[k + 1]]) k++;
+  return k;
+}
+function maxStufe(b) { const g = GEBAEUDE[b]; return g.kosten ? g.kosten.length : 1; }
 function hauser(s) { return Object.keys(s.plaetze).filter(id => s.plaetze[id].b === 'huette' && s.plaetze[id].lvl > 0).sort(); }
 
 // Anteil der Einwohner, die wegen Unzufriedenheit weggezogen sind
@@ -54,7 +68,24 @@ function dienst(s, art) {
 }
 
 // Reihenfolge: Rohstoffe vor Weiterverarbeitung, damit Waren im selben Schritt weiterfließen
-function kettenStufe(ware) { for (const k in KETTEN) { const i = KETTEN[k].indexOf(ware); if (i >= 0) return i; } return 0; }
+const tiefe = {};
+function kettenStufe(ware) {
+  if (tiefe[ware] !== undefined) return tiefe[ware];
+  tiefe[ware] = 0;
+  const b = Object.keys(GEBAEUDE).find(k => GEBAEUDE[k].ware === ware), ein = b ? GEBAEUDE[b].ein : null;
+  tiefe[ware] = ein ? 1 + Math.max(...Object.keys(ein).map(kettenStufe)) : 0;
+  return tiefe[ware];
+}
+
+// Verteidigung: Bürgerwehr + Stadtmauer + Stadtwache (mit Waffen stärker)
+function wachen(s) { const { arbeit } = verteilen(s); let n = 0; for (const id in arbeit) if (GEBAEUDE[s.plaetze[id].b].wache) n += arbeit[id].hat; return n; }
+function verteidigungTeile(s) {
+  let mauer = 0; for (const id in s.plaetze) { const p = s.plaetze[id], g = GEBAEUDE[p.b]; if (g.schutz && p.lvl > 0) mauer += stufe(g.schutz, p.lvl); }
+  const w = wachen(s), ok = s.waffenOk ?? 1, C = CFG.wache;
+  return { buerger: s.rang >= 3 ? CFG.buergerwehr : 0, mauer, wachen: w, wache: Math.round(w * (C.ohneWaffen + (C.mitWaffen - C.ohneWaffen) * ok)) };
+}
+function verteidigung(s) { const v = verteidigungTeile(s); return v.buerger + v.mauer + v.wache; }
+function zufall(s) { s.zufall = (s.zufall * 1103515245 + 12345) % 2147483648; return s.zufall / 2147483648; }
 
 // Arbeiter automatisch verteilen: nach Priorität (Nahrung zuerst). Pausierte Betriebe bekommen keine.
 function verteilen(s) {
@@ -74,7 +105,7 @@ function verteilen(s) {
 function raten(s) {
   const { arbeit, frei } = verteilen(s);
   const moeglich = {}, f = streik(s) ? CFG.unmut.streikFaktor : 1;
-  for (const id in arbeit) { const p = s.plaetze[id], a = arbeit[id]; moeglich[id] = a.bedarf ? stufe(GEBAEUDE[p.b].prod, p.lvl) * a.hat / a.bedarf * f : 0; }
+  for (const id in arbeit) { const p = s.plaetze[id], a = arbeit[id]; if (!GEBAEUDE[p.b].ware) continue; moeglich[id] = a.bedarf && !p.kaputt ? stufe(GEBAEUDE[p.b].prod, p.lvl) * a.hat / a.bedarf * f : 0; }
   const ew = einwohner(s), verbrauch = {}, v = rang(s).verbrauch || {};
   for (const w in v) verbrauch[w] = ew * v[w];
   return { arbeit, frei, ew, moeglich, verbrauch };
@@ -91,22 +122,33 @@ function schritt(s, dt) {
   const r = raten(s), prod = {}, proBetrieb = {}, zustand = {};
   for (const w in WAREN) prod[w] = 0;
   const ids = Object.keys(r.moeglich).sort((a, b) => kettenStufe(GEBAEUDE[s.plaetze[a].b].ware) - kettenStufe(GEBAEUDE[s.plaetze[b].b].ware) || a.localeCompare(b));
-  for (const id of ids) {
-    const p = s.plaetze[id], g = GEBAEUDE[p.b];
-    if (p.pause) { zustand[id] = 'pause'; proBetrieb[id] = 0; continue; }
-    let menge = r.moeglich[id] * m;
-    const platzFrei = Math.max(0, cap - s.waren[g.ware]);
-    if (menge > 0 && platzFrei < menge * 0.999) zustand[id] = 'voll';
-    menge = Math.min(menge, platzFrei);
-    for (const w in (g.ein || {})) {
-      const moeglichEin = s.waren[w] / g.ein[w];
-      if (moeglichEin < menge * 0.999) { menge = moeglichEin; zustand[id] = 'mangel:' + w; }
+  // Stufe für Stufe: knappe Vorprodukte werden anteilig auf alle Verarbeiter verteilt
+  const stufeVon = id => kettenStufe(GEBAEUDE[s.plaetze[id].b].ware);
+  for (let a = 0; a < ids.length;) {
+    let e = a; while (e < ids.length && stufeVon(ids[e]) === stufeVon(ids[a])) e++;
+    const gruppe = ids.slice(a, e), wunschMenge = {}, bedarf = {};
+    a = e;
+    for (const id of gruppe) {
+      const p = s.plaetze[id], g = GEBAEUDE[p.b];
+      if (p.pause) { zustand[id] = 'pause'; proBetrieb[id] = 0; continue; }
+      if (p.kaputt) { zustand[id] = 'kaputt'; proBetrieb[id] = 0; continue; }
+      let menge = r.moeglich[id] * m;
+      const platzFrei = Math.max(0, cap - s.waren[g.ware]);
+      if (menge > 0 && platzFrei < menge * 0.999) zustand[id] = 'voll';
+      wunschMenge[id] = Math.min(menge, platzFrei);
+      for (const w in (g.ein || {})) bedarf[w] = (bedarf[w] || 0) + wunschMenge[id] * g.ein[w];
     }
-    if (r.moeglich[id] === 0 && !zustand[id]) zustand[id] = 'arbeiter';
-    menge = Math.max(0, menge);
-    for (const w in (g.ein || {})) s.waren[w] = Math.max(0, s.waren[w] - menge * g.ein[w]);
-    s.waren[g.ware] += menge; s.gesamt[g.ware] += menge;
-    prod[g.ware] += menge / m; proBetrieb[id] = menge / m;
+    const anteil = {}; for (const w in bedarf) anteil[w] = bedarf[w] > 0 ? Math.min(1, s.waren[w] / bedarf[w]) : 1;
+    for (const id in wunschMenge) {
+      const g = GEBAEUDE[s.plaetze[id].b];
+      let menge = wunschMenge[id];
+      for (const w in (g.ein || {})) if (anteil[w] < 0.999 && menge > 0) { menge = Math.min(menge, wunschMenge[id] * anteil[w]); zustand[id] = 'mangel:' + w; }
+      if (r.moeglich[id] === 0 && !zustand[id]) zustand[id] = 'arbeiter';
+      menge = Math.max(0, menge);
+      for (const w in (g.ein || {})) s.waren[w] = Math.max(0, s.waren[w] - menge * g.ein[w]);
+      s.waren[g.ware] += menge; s.gesamt[g.ware] += menge;
+      prod[g.ware] += menge / m; proBetrieb[id] = menge / m;
+    }
   }
   // Verbrauch und Wünsche
   const ew = r.ew, wunsch = rang(s).wuensche, gedeckt = {}, verbraucht = {};
@@ -124,40 +166,47 @@ function schritt(s, dt) {
     bierGedeckt = bedarf > 0 ? genommen / bedarf : 1;
     if (bierGedeckt < 0.999) for (const id in s.plaetze) if (s.plaetze[id].b === 'taverne' && s.plaetze[id].lvl > 0) zustand[id] = 'mangel:bier';
   }
+  // Stadtwache braucht Waffen
+  const w = wachen(s);
+  if (w > 0) {
+    const bedarf = w * CFG.wache.waffen * m, genommen = Math.min(bedarf, s.waren.waffen);
+    s.waren.waffen -= genommen; verbraucht.waffen = (verbraucht.waffen || 0) + genommen / m;
+    s.waffenOk = bedarf > 0 ? genommen / bedarf : 1;
+    if (s.waffenOk < 0.999) for (const id in s.plaetze) if (GEBAEUDE[s.plaetze[id].b].wache && s.plaetze[id].lvl > 0) zustand[id] = 'mangel:waffen';
+  } else s.waffenOk = 1;
   const erfuellung = {};
+  const istDienst = k => Object.values(GEBAEUDE).some(g => g.dienst === k);
   for (const k in wunsch) {
     if (k === 'taverne') erfuellung[k] = ew ? Math.min(1, tav / ew) * (tav > 0 ? bierGedeckt : 0) : 1;
-    else if (k === 'wasser' || k === 'kapelle') erfuellung[k] = ew ? Math.min(1, dienst(s, k) / ew) : 1;
+    else if (istDienst(k)) erfuellung[k] = ew ? Math.min(1, dienst(s, k) / ew) : 1;
     else erfuellung[k] = ew ? (gedeckt[k] ?? 1) : 1;
   }
   let ziel = 0; for (const k in wunsch) ziel += wunsch[k] * erfuellung[k];
   s.zufrieden += (ziel - s.zufrieden) * Math.min(1, dt / CFG.zufriedenheitTraegheit);
   // Häuser wachsen einzeln (ab Dorf): die ersten n Häuser sind versorgt.
-  // Stufe 1 Fachwerkhaus braucht rang.haus, Stufe 2 Bürgerhaus zusätzlich rang.haus2.
+  // Stufe 1 Fachwerkhaus braucht rang.haus, Stufe 2 Bürgerhaus zusätzlich rang.haus2, Stufe 3 Steinhaus zusätzlich rang.haus3.
   const R = rang(s), hs = hauser(s), versorgtHaus = {}, hausFehlt = {};
-  const anteilVon = w => (w === 'taverne' ? (erfuellung.taverne ?? 0) : (gedeckt[w] ?? 0));
+  const anteilVon = w => (w in gedeckt ? gedeckt[w] : (erfuellung[w] ?? 0));
   if (R.haus) {
-    const a1 = Math.min(...R.haus.map(anteilVon)), n1 = Math.floor(a1 * hs.length + 1e-9);
-    const w2 = R.haus2 ? R.haus.concat(R.haus2) : null;
-    const a2 = w2 ? Math.min(...w2.map(anteilVon)) : 0, n2 = w2 ? Math.floor(a2 * hs.length + 1e-9) : 0;
-    const fehlt = (ws, i, n) => i < n ? null : ws.reduce((x, w) => anteilVon(w) < anteilVon(x) ? w : x, ws[0]);
+    const F = ['fw', 'bh', 'sh'], HZ = ['hz', 'hz2', 'hz3'], brauch = [];
+    let acc = [];
+    for (const ws of [R.haus, R.haus2, R.haus3]) { acc = ws && acc ? acc.concat(ws) : null; brauch.push(acc); }
+    const n = brauch.map(ws => ws ? Math.floor(Math.min(...ws.map(anteilVon)) * hs.length + 1e-9) : 0);
+    const fehlt = (ws, i, k) => i < k ? null : ws.reduce((x, w) => anteilVon(w) < anteilVon(x) ? w : x, ws[0]);
     hs.forEach((id, i) => {
-      const p = s.plaetze[id], ok1 = i < n1, ok2 = i < n2;
-      // Stufe 1
-      if (!p.bh) {
-        p.hz = (p.hz || 0) + (ok1 ? dt : -dt);
-        if (!p.fw) { if (p.hz >= CFG.hausAufstieg) { p.fw = true; p.hz = 0; } else p.hz = Math.max(0, p.hz); }
-        else { if (p.hz <= -CFG.hausAbstieg) { p.fw = false; p.hz = 0; } else p.hz = Math.min(0, p.hz); }
+      const p = s.plaetze[id];
+      // Stufen, die es im aktuellen Rang nicht gibt, fallen weg
+      for (let k = 2; k >= 0; k--) if (!brauch[k] && p[F[k]]) { p[F[k]] = false; p[HZ[k]] = 0; }
+      for (let k = 0; k < 3; k++) {
+        if (!brauch[k] || (k > 0 && !p[F[k - 1]]) || (k < 2 && p[F[k + 1]])) continue;
+        const ok = i < n[k];
+        p[HZ[k]] = (p[HZ[k]] || 0) + (ok ? dt : -dt);
+        if (!p[F[k]]) { if (p[HZ[k]] >= CFG.hausAufstieg) { p[F[k]] = true; p[HZ[k]] = 0; } else p[HZ[k]] = Math.max(0, p[HZ[k]]); }
+        else { if (p[HZ[k]] <= -CFG.hausAbstieg) { p[F[k]] = false; p[HZ[k]] = 0; } else p[HZ[k]] = Math.min(0, p[HZ[k]]); }
       }
-      // Stufe 2 (nur Fachwerkhäuser)
-      if (w2 && p.fw) {
-        p.hz2 = (p.hz2 || 0) + (ok2 ? dt : -dt);
-        if (!p.bh) { if (p.hz2 >= CFG.hausAufstieg) { p.bh = true; p.hz2 = 0; } else p.hz2 = Math.max(0, p.hz2); }
-        else { if (p.hz2 <= -CFG.hausAbstieg) { p.bh = false; p.hz2 = 0; } else p.hz2 = Math.min(0, p.hz2); }
-      } else if (!w2 && p.bh) { p.bh = false; p.hz2 = 0; }
-      const ziel2 = w2 && p.fw;
-      versorgtHaus[id] = ziel2 ? ok2 : ok1;
-      hausFehlt[id] = ziel2 ? fehlt(w2, i, n2) : fehlt(R.haus, i, n1);
+      const ziel = hausZiel(p, R);
+      versorgtHaus[id] = i < n[ziel];
+      hausFehlt[id] = fehlt(brauch[ziel], i, n[ziel]);
     });
   }
   // Markt: verkauft, was über der Grenze liegt
@@ -176,15 +225,60 @@ function schritt(s, dt) {
   // Steuern
   const gold = steuer(s, ew) * m;
   s.gold += gold; s.gesamt.gold += gold;
+  s.uhr += dt;
+  if (s.rang >= 3) ueberfallSchritt(s, dt, ew);
   s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, marktGold: marktGold / m, marktVerkauf };
   if (!s.auftragFertig && auftrag(s).length && auftrag(s).every(z => z.ok)) s.auftragFertig = true;
+}
+
+// Überfälle: Ankündigung mit Countdown, dann Vergleich und Bericht
+function ueberfallSchritt(s, dt, ew) {
+  const u = s.ueberfall, C = CFG.ueberfall;
+  if (!u.kommt) {
+    u.naechster -= dt;
+    if (u.naechster > 0) return;
+    const arten = C.arten.filter(a => (a.ab || 0) <= u.zahl);
+    const a = u.zahl < 2 ? C.arten[0] : arten[Math.floor(zufall(s) * arten.length)];
+    const staerke = Math.round(Math.max(15, ew * a.faktor) * (0.85 + 0.3 * zufall(s)));
+    u.kommt = { art: a.id, name: a.name, staerke, rest: C.vorwarnung };
+    return;
+  }
+  u.kommt.rest -= dt;
+  if (u.kommt.rest > 0) return;
+  const k = u.kommt, a = C.arten.find(x => x.id === k.art) || C.arten[0], v = verteidigung(s);
+  const b = { uhr: s.uhr, art: k.art, name: k.name, staerke: k.staerke, verteidigung: v, sieg: v >= k.staerke, raub: {}, schaden: null };
+  if (!b.sieg) {
+    const anteil = Math.min(C.raubMax, (k.staerke - v) / k.staerke * C.raubAnteil);
+    const ziele = a.nur || Object.keys(WAREN).filter(w => (WAREN[w].ab || 0) <= s.rang).sort((x, y) => s.waren[y] - s.waren[x]).slice(0, 3);
+    for (const w of ziele) { const x = Math.floor(s.waren[w] * anteil); if (x > 0) { s.waren[w] -= x; b.raub[w] = x; } }
+    if (!a.nur) { const g = Math.floor(s.gold * anteil * C.goldAnteil); if (g > 0) { s.gold -= g; b.raub.gold = g; } }
+    if (v < k.staerke * C.schadenUnter) {
+      const ids = Object.keys(s.plaetze).filter(id => { const p = s.plaetze[id]; return GEBAEUDE[p.b].ware && p.lvl > 0 && !p.bau && !p.kaputt; }).sort();
+      if (ids.length) { const id = ids[Math.floor(zufall(s) * ids.length)]; s.plaetze[id].kaputt = true; b.schaden = id; }
+    }
+  }
+  u.berichte.unshift(b); u.berichte = u.berichte.slice(0, 10);
+  u.ungelesen = (u.ungelesen || 0) + 1; u.zahl++; u.kommt = null;
+  u.naechster = C.abstand[0] + zufall(s) * (C.abstand[1] - C.abstand[0]);
+  if (b.sieg) s.gesamt.abgewehrt = (s.gesamt.abgewehrt || 0) + 1;
+}
+function reparaturKosten(s, id) { const p = s.plaetze[id]; if (!p) return {}; const k = kosten(p.b, p.lvl), r = {}; for (const w in k) r[w] = Math.ceil(k[w] * CFG.ueberfall.reparatur); return r; }
+function reparieren(s, id) {
+  const p = s.plaetze[id]; if (!p || !p.kaputt) return 'Nicht beschädigt';
+  const k = reparaturKosten(s, id); if (!bezahlbar(s, k)) return zuWenig(s, k);
+  zahlen(s, k); p.kaputt = false; return null;
 }
 
 function vorspulen(s, sekunden, schrittweite = 5) {
   while (sekunden > 1e-9) { const d = Math.min(schrittweite, sekunden); schritt(s, d); sekunden -= d; }
 }
 
-function kosten(b, lvl) { const g = GEBAEUDE[b]; return (g.kosten && g.kosten[lvl - 1]) || {}; }
+function kosten(b, lvl, s) {
+  const g = GEBAEUDE[b], k = { ...((g.kosten && g.kosten[lvl - 1]) || {}) };
+  // Ab Stadt kosten die Stufen 4 und 5 der älteren Gebäude zusätzlich Werkzeug
+  if (s && s.rang >= 3 && lvl >= 4 && (g.ab || 0) < 3 && !k.werkzeug && k.gold) k.werkzeug = Math.ceil(k.gold / CFG.werkzeugJeGold);
+  return k;
+}
 function bauzeit(b, lvl) { const g = GEBAEUDE[b]; return (g.zeit && g.zeit[lvl - 1]) || 0; }
 function hat(s, r) { return r === 'gold' ? s.gold : (s.waren[r] || 0); }
 function bezahlbar(s, k) { for (const r in k) if (hat(s, r) < k[r]) return false; return true; }
@@ -193,6 +287,7 @@ function zahlen(s, k) { for (const r in k) { if (r === 'gold') s.gold -= k[r]; e
 function zuWenig(s, k) {
   const f = fehlend(s, k);
   if (f.includes('bretter') && s.rang < 1) return 'Braucht Bretter (ab Dorf)';
+  if (f.includes('werkzeug') && s.rang < 3) return 'Braucht Werkzeug (ab Stadt)';
   return 'Zu wenig ' + f.map(r => r === 'gold' ? 'Gold' : WAREN[r].name).join(', ');
 }
 
@@ -224,15 +319,16 @@ function kannAusbauen(s, platzId) {
   const g = GEBAEUDE[p.b];
   if (!g.kosten) return 'Kann nicht ausgebaut werden';
   if (p.bau) return 'Wird gerade gebaut';
-  if (p.lvl >= 5) return 'Höchste Stufe erreicht';
-  const k = kosten(p.b, p.lvl + 1);
+  if (p.lvl >= maxStufe(p.b)) return 'Höchste Stufe erreicht';
+  if (p.kaputt) return 'Erst reparieren';
+  const k = kosten(p.b, p.lvl + 1, s);
   if (!bezahlbar(s, k)) return zuWenig(s, k);
   return null;
 }
 function ausbauen(s, platzId) {
   const f = kannAusbauen(s, platzId); if (f) return f;
   const p = s.plaetze[platzId], z = p.lvl + 1;
-  zahlen(s, kosten(p.b, z));
+  zahlen(s, kosten(p.b, z, s));
   p.bau = { ziel: z, rest: bauzeit(p.b, z), gesamt: bauzeit(p.b, z) };
   return null;
 }
@@ -263,6 +359,8 @@ function auftrag(s) {
     if (id === 'lager') return s.plaetze.lager ? s.plaetze.lager.lvl : 0;
     if (id === 'fachwerk') return hauser(s).filter(h => s.plaetze[h].fw).length;
     if (id === 'buergerhaus') return hauser(s).filter(h => s.plaetze[h].bh).length;
+    if (id === 'steinhaus') return hauser(s).filter(h => s.plaetze[h].sh).length;
+    if (id === 'verteidigung') return verteidigung(s);
     if (id === 'gebiete') return Object.values(s.gebiete).filter(g => g.fertig).length;
     if (id.startsWith('gesamt.')) return Math.floor(s.gesamt[id.slice(7)] || 0);
     return 0;
@@ -278,6 +376,7 @@ function kannAufsteigen(s) {
 function aufsteigen(s) {
   const f = kannAufsteigen(s); if (f) return f;
   s.rang++; s.auftragFertig = false;
+  if (s.rang === 3) s.ueberfall = { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 };
   return null;
 }
 
@@ -293,7 +392,8 @@ function aufholen(s, jetzt) {
 }
 
 const SPIEL = { neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
-  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, marktSetzen,
+  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, marktSetzen, maxStufe, hausZiel,
+  wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
 })(this);

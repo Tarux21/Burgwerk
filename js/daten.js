@@ -2,7 +2,7 @@
 // Zeiten in Sekunden, Produktion und Verbrauch pro Minute.
 (function (root) {
 const CFG = {
-  version: 2,
+  version: 3,
   offlineMaxStunden: 8,
   steuerProEinwohner: 0.6,          // Gold pro Minute bei 100 % Faktor
   steuerFaktor: [0.3, 0.9],         // Faktor = a + b * Zufriedenheit
@@ -10,9 +10,20 @@ const CFG = {
   // Häuser wachsen einzeln: so lange versorgt -> Fachwerkhaus, so lange unversorgt -> zurück zur Hütte
   hausAufstieg: 120, hausAbstieg: 1800,
   // Taverne: Bier pro versorgtem Einwohner und Minute
-  bierProEinwohner: 0.06,
+  bierProEinwohner: 0.045,
   // Markt: Grenze je Stufe als Anteil des Lagerplatzes (0 = nie verkaufen)
   marktGrenze: [null, 0.5, 0.85],
+  // Ab Stadt: Ausbaustufen 4 und 5 der älteren Gebäude kosten zusätzlich Werkzeug (1 je so viel Gold)
+  werkzeugJeGold: 100,
+  // Stadtwache: Verteidigung je Wache mit bzw. ohne Waffen, Waffen je Wache und Minute
+  wache: { mitWaffen: 4, ohneWaffen: 1.5, waffen: 0.02 },
+  buergerwehr: 10,                  // Grundverteidigung durch die Bürger
+  // Überfälle ab Stadt: erster nach "erster" Sekunden, dann alle "abstand" (min, max) Sekunden, "vorwarnung" Countdown
+  ueberfall: { erster: 7200, abstand: [14400, 28800], vorwarnung: 900, raubAnteil: 0.6, raubMax: 0.5, goldAnteil: 0.3, schadenUnter: 0.5, reparatur: 0.25,
+    arten: [
+      { id: 'woelfe', name: 'Wölfe', faktor: 0.08, nur: ['fleisch'] },
+      { id: 'raubritter', name: 'Raubritter', faktor: 0.2, ab: 2 },
+      { id: 'soeldner', name: 'Söldnerbande', faktor: 0.32, ab: 6 }] },
   // Unzufriedenheit eskaliert: unter "grenze" sammelt sich Unmut (Sekunden)
   unmut: { grenze: 0.4, erholung: 0.5, wegzugAb: 1800, wegzugVoll: 36000, wegzugMax: 0.3, streikAb: 7200, streikFaktor: 0.5 },
   start: {
@@ -35,10 +46,15 @@ const WAREN = {
   hopfen:   { name: 'Hopfen', ab: 2 },
   bier:     { name: 'Bier', ab: 2 },
   wachs:    { name: 'Wachs', ab: 2 },
-  kerzen:   { name: 'Kerzen', ab: 2 }
+  kerzen:   { name: 'Kerzen', ab: 2 },
+  kohle:    { name: 'Kohle', ab: 3 },
+  erz:      { name: 'Erz', ab: 3 },
+  eisen:    { name: 'Eisen', ab: 3 },
+  werkzeug: { name: 'Werkzeug', ab: 3 },
+  waffen:   { name: 'Waffen', ab: 3 }
 };
 // Verkaufspreis am Markt in Gold je Einheit
-const PREISE = { holz: 0.5, stein: 0.8, fleisch: 1, bretter: 1.5, getreide: 0.6, mehl: 1, brot: 1.5, wolle: 0.8, kleidung: 3, hopfen: 0.8, bier: 2, wachs: 1, kerzen: 2.5 };
+const PREISE = { holz: 0.5, stein: 0.8, fleisch: 1, bretter: 1.5, getreide: 0.6, mehl: 1, brot: 1.5, wolle: 0.8, kleidung: 3, hopfen: 0.8, bier: 2, wachs: 1, kerzen: 2.5, kohle: 1.2, erz: 1, eisen: 3, werkzeug: 6, waffen: 8 };
 
 // Stadtränge. wuensche: Gewichte (zusammen 1). verbrauch: pro Einwohner und Minute.
 // haus: Waren, die ein Haus braucht, um zum Fachwerkhaus zu wachsen.
@@ -54,11 +70,15 @@ const RAENGE = [
     wuensche: { fleisch: 0.15, wasser: 0.1, brot: 0.2, kleidung: 0.15, kapelle: 0.1, taverne: 0.15, kerzen: 0.15 },
     verbrauch: { fleisch: 0.25, brot: 0.15, kleidung: 0.05, kerzen: 0.04 },
     haus: ['brot', 'kleidung'], haus2: ['taverne', 'kerzen'] },
-  { name: 'Stadt', titel: 'Graf' },
+  { name: 'Stadt', titel: 'Graf',
+    wuensche: { fleisch: 0.1, wasser: 0.05, brot: 0.15, kleidung: 0.1, kapelle: 0.05, taverne: 0.1, kerzen: 0.1, kirche: 0.2, heiler: 0.15 },
+    // In der Stadt essen die Leute vielfältiger: pro Kopf weniger Fleisch und Brot
+    verbrauch: { fleisch: 0.15, brot: 0.1, kleidung: 0.04, kerzen: 0.03 },
+    haus: ['brot', 'kleidung'], haus2: ['taverne', 'kerzen'], haus3: ['kirche', 'heiler'] },
   { name: 'Residenzstadt', titel: 'Herzog' },
   { name: 'Königsstadt', titel: 'König' }
 ];
-const WUNSCHNAME = { fleisch: 'Fleisch', wasser: 'Brunnen', brot: 'Brot', kleidung: 'Kleidung', kapelle: 'Kapelle', taverne: 'Taverne (Bier)', kerzen: 'Kerzen' };
+const WUNSCHNAME = { fleisch: 'Fleisch', wasser: 'Brunnen', brot: 'Brot', kleidung: 'Kleidung', kapelle: 'Kapelle', taverne: 'Taverne (Bier)', kerzen: 'Kerzen', kirche: 'Kirche', heiler: 'Heiler' };
 
 // platz: Bauplatz-Typ. ab: nötiger Rang. arbeiter/prod/einwohner/... je Stufe 1–5.
 // ein: verbrauchte Ware je erzeugter Einheit, z. B. { holz: 2 } = 2 Holz für 1 Brett
@@ -70,11 +90,12 @@ const GEBAEUDE = {
     platzLager: [100, 250, 600, 1500, 4000],
     kosten: [{}, { gold: 80, holz: 60 }, { gold: 250, holz: 150, stein: 60 }, { gold: 700, bretter: 200, stein: 200 }, { gold: 2000, bretter: 500, stein: 600 }],
     zeit: [0, 180, 900, 3600, 10800] },
-  huette: { name: 'Holzhütte', name2: 'Fachwerkhaus', name3: 'Bürgerhaus', kat: 'wohnen', platz: 'frei',
+  huette: { name: 'Holzhütte', name2: 'Fachwerkhaus', name3: 'Bürgerhaus', name4: 'Steinhaus', kat: 'wohnen', platz: 'frei',
     text: 'Zuhause für deine Siedler. Bewohner zahlen Steuern und arbeiten in den Betrieben.',
     text2: 'Gut versorgte Bewohner haben ihre Hütte zum Fachwerkhaus ausgebaut.',
     text3: 'Wohlhabende Bewohner mit Bier und Kerzen leben im Bürgerhaus.',
-    einwohner: [4, 6, 8, 11, 14], einwohner2: [6, 9, 12, 16, 21], einwohner3: [10, 15, 20, 27, 35],
+    text4: 'Mit Kirche und Heiler in der Nähe bauen die Bürger ein Steinhaus mit Laden.',
+    einwohner: [4, 6, 8, 11, 14], einwohner2: [6, 9, 12, 16, 21], einwohner3: [10, 15, 20, 27, 35], einwohner4: [16, 24, 32, 42, 54],
     kosten: [{ holz: 10 }, { holz: 25, gold: 20 }, { holz: 50, stein: 15, gold: 60 }, { bretter: 50, stein: 40, gold: 150 }, { bretter: 100, stein: 90, gold: 350 }],
     zeit: [15, 60, 240, 900, 2700] },
   holzfaeller: { name: 'Holzfäller', kat: 'rohstoffe', platz: 'wald', ware: 'holz', prio: 2,
@@ -94,7 +115,7 @@ const GEBAEUDE = {
     zeit: [30, 120, 480, 1800, 5400] },
   brunnen: { name: 'Brunnen', kat: 'dienste', platz: 'frei', dienst: 'wasser',
     text: 'Versorgt Einwohner in der ganzen Stadt mit frischem Wasser.',
-    versorgt: [12, 25, 45, 70, 100],
+    versorgt: [12, 25, 45, 90, 140],
     kosten: [{ gold: 20, stein: 15 }, { gold: 50, stein: 35 }, { gold: 120, stein: 80 }, { gold: 280, stein: 170 }, { gold: 600, stein: 350 }],
     zeit: [20, 90, 360, 1200, 3600] },
   // ---- ab Dorf ----
@@ -105,7 +126,7 @@ const GEBAEUDE = {
     zeit: [60, 240, 900, 2700, 7200] },
   bauernhof: { name: 'Bauernhof', kat: 'nahrung', platz: 'frei', ware: 'getreide', prio: 1, ab: 1,
     text: 'Baut Getreide an. Die Mühle mahlt daraus Mehl.',
-    arbeiter: [2, 3, 4, 5, 6], prod: [4, 7, 11, 16, 22],
+    arbeiter: [2, 3, 4, 5, 6], prod: [4, 7, 11, 18, 28],
     kosten: [{ gold: 80, holz: 60 }, { gold: 160, holz: 100 }, { gold: 320, holz: 160, stein: 40 }, { gold: 700, bretter: 120, stein: 100 }, { gold: 1500, bretter: 250, stein: 220 }],
     zeit: [60, 240, 900, 2700, 7200] },
   muehle: { name: 'Mühle', kat: 'nahrung', platz: 'fluss', ware: 'mehl', ein: { getreide: 1 }, prio: 1, ab: 1,
@@ -130,7 +151,7 @@ const GEBAEUDE = {
     zeit: [90, 300, 1200, 3600, 9000] },
   kapelle: { name: 'Kapelle', kat: 'dienste', platz: 'frei', dienst: 'kapelle', ab: 1,
     text: 'Ein Ort der Andacht. Versorgt Einwohner in der ganzen Stadt.',
-    versorgt: [30, 60, 100, 150, 220],
+    versorgt: [30, 60, 100, 190, 300],
     kosten: [{ gold: 150, holz: 80, stein: 80 }, { gold: 300, holz: 120, stein: 150 }, { gold: 600, bretter: 80, stein: 280 }, { gold: 1300, bretter: 160, stein: 500 }, { gold: 2800, bretter: 320, stein: 900 }],
     zeit: [120, 480, 1800, 5400, 14400] },
   // ---- ab Marktflecken ----
@@ -141,7 +162,7 @@ const GEBAEUDE = {
     zeit: [120, 480, 1800, 5400, 12600] },
   brauerei: { name: 'Brauerei', kat: 'nahrung', platz: 'frei', ware: 'bier', ein: { hopfen: 1, getreide: 1 }, prio: 5, ab: 2,
     text: 'Braut aus 1 Hopfen und 1 Getreide 1 Bier für die Taverne.',
-    arbeiter: [2, 3, 4, 5, 6], prod: [2, 3.5, 5.5, 8, 11],
+    arbeiter: [2, 3, 4, 5, 6], prod: [2, 4, 6.5, 10, 15],
     kosten: [{ gold: 350, bretter: 80, stein: 80 }, { gold: 700, bretter: 150, stein: 150 }, { gold: 1400, bretter: 260, stein: 280 }, { gold: 2800, bretter: 450, stein: 500 }, { gold: 5500, bretter: 800, stein: 900 }],
     zeit: [180, 600, 2400, 7200, 16200] },
   imkerei: { name: 'Imkerei', kat: 'handwerk', platz: 'frei', ware: 'wachs', prio: 6, ab: 2,
@@ -161,9 +182,56 @@ const GEBAEUDE = {
     zeit: [180, 600, 2400, 7200, 16200] },
   taverne: { name: 'Taverne', kat: 'dienste', platz: 'markt', dienst: 'taverne', ab: 2,
     text: 'Schenkt Bier aus. Versorgt die ganze Stadt, braucht dafür aber laufend Bier.',
-    versorgt: [40, 80, 130, 190, 260],
+    versorgt: [40, 80, 130, 260, 380],
     kosten: [{ gold: 400, bretter: 120, stein: 80 }, { gold: 800, bretter: 200, stein: 160 }, { gold: 1600, bretter: 360, stein: 300 }, { gold: 3200, bretter: 600, stein: 560 }, { gold: 6400, bretter: 1000, stein: 1000 }],
-    zeit: [180, 600, 2400, 7200, 16200] }
+    zeit: [180, 600, 2400, 7200, 16200] },
+  // ---- ab Stadt ----
+  koehlerei: { name: 'Köhlerei', kat: 'rohstoffe', platz: 'frei', ware: 'kohle', ein: { holz: 2 }, prio: 4, ab: 3,
+    text: 'Verkohlt im Meiler aus 2 Holz 1 Kohle. Schmelze und Schmieden brauchen sie.',
+    arbeiter: [2, 3, 4, 5, 6], prod: [2, 3.5, 5.5, 8, 11],
+    kosten: [{ gold: 600, bretter: 150, stein: 100 }, { gold: 1200, bretter: 260, stein: 180, werkzeug: 10 }, { gold: 2400, bretter: 450, stein: 320, werkzeug: 30 }, { gold: 4800, bretter: 750, stein: 550, werkzeug: 60 }, { gold: 9000, bretter: 1200, stein: 900, werkzeug: 100 }],
+    zeit: [300, 900, 3600, 9000, 18000] },
+  erzmine: { name: 'Erzmine', kat: 'rohstoffe', platz: 'hang', ware: 'erz', prio: 4, ab: 3,
+    text: 'Fördert Eisenerz aus dem Berg. Braucht einen Platz am Hang.',
+    arbeiter: [2, 3, 4, 6, 8], prod: [2, 3.5, 5.5, 8, 11],
+    kosten: [{ gold: 800, bretter: 200, stein: 100 }, { gold: 1600, bretter: 340, stein: 180, werkzeug: 10 }, { gold: 3200, bretter: 600, stein: 320, werkzeug: 30 }, { gold: 6400, bretter: 1000, stein: 550, werkzeug: 60 }, { gold: 12000, bretter: 1600, stein: 900, werkzeug: 100 }],
+    zeit: [300, 900, 3600, 9000, 18000] },
+  schmelze: { name: 'Schmelze', kat: 'handwerk', platz: 'frei', ware: 'eisen', ein: { erz: 1, kohle: 1 }, prio: 4, ab: 3,
+    text: 'Schmilzt aus 1 Erz und 1 Kohle 1 Eisen.',
+    arbeiter: [2, 3, 4, 5, 6], prod: [1.5, 2.5, 4, 6, 8.5],
+    kosten: [{ gold: 1000, bretter: 200, stein: 250 }, { gold: 2000, bretter: 340, stein: 450, werkzeug: 10 }, { gold: 4000, bretter: 600, stein: 800, werkzeug: 30 }, { gold: 8000, bretter: 1000, stein: 1380, werkzeug: 60 }, { gold: 15000, bretter: 1600, stein: 2250, werkzeug: 100 }],
+    zeit: [400, 1200, 4800, 10800, 21600] },
+  werkzeugschmied: { name: 'Werkzeugschmied', kat: 'handwerk', platz: 'frei', ware: 'werkzeug', ein: { eisen: 1, kohle: 1 }, prio: 4, ab: 3,
+    text: 'Schmiedet aus 1 Eisen und 1 Kohle 1 Werkzeug. Werkzeug brauchst du für Stadt-Bauten und hohe Ausbaustufen.',
+    arbeiter: [2, 3, 4, 5, 6], prod: [1, 2, 3, 4.5, 6.5],
+    kosten: [{ gold: 1000, bretter: 250, stein: 200 }, { gold: 2000, bretter: 420, stein: 360, werkzeug: 10 }, { gold: 4000, bretter: 750, stein: 640, werkzeug: 30 }, { gold: 8000, bretter: 1250, stein: 1100, werkzeug: 60 }, { gold: 15000, bretter: 2000, stein: 1800, werkzeug: 100 }],
+    zeit: [400, 1200, 4800, 10800, 21600] },
+  waffenschmied: { name: 'Waffenschmied', kat: 'handwerk', platz: 'tor', ware: 'waffen', ein: { eisen: 1, kohle: 1 }, prio: 6, ab: 3,
+    text: 'Schmiedet aus 1 Eisen und 1 Kohle Waffen für die Stadtwache.',
+    arbeiter: [2, 3, 4, 5, 6], prod: [0.5, 1, 1.5, 2.5, 3.5],
+    kosten: [{ gold: 1200, bretter: 250, stein: 250, werkzeug: 20 }, { gold: 2400, bretter: 420, stein: 450, werkzeug: 30 }, { gold: 4800, bretter: 750, stein: 800, werkzeug: 60 }, { gold: 9600, bretter: 1250, stein: 1380, werkzeug: 100 }, { gold: 18000, bretter: 2000, stein: 2250, werkzeug: 160 }],
+    zeit: [400, 1200, 4800, 10800, 21600] },
+  kaserne: { name: 'Kaserne', kat: 'dienste', platz: 'tor', wache: true, prio: 5, ab: 3,
+    text: 'Hier wohnt die Stadtwache. Wachen kommen aus deinen Bewohnern und brauchen Waffen.',
+    arbeiter: [4, 8, 12, 18, 25],
+    kosten: [{ gold: 1500, bretter: 300, stein: 400 }, { gold: 3000, bretter: 510, stein: 720, werkzeug: 45 }, { gold: 6000, bretter: 900, stein: 1280, werkzeug: 90 }, { gold: 12000, bretter: 1500, stein: 2200, werkzeug: 150 }, { gold: 22500, bretter: 2400, stein: 3600, werkzeug: 240 }],
+    zeit: [600, 1800, 6000, 14400, 28800] },
+  kirche: { name: 'Kirche', kat: 'dienste', platz: 'frei', dienst: 'kirche', ab: 3,
+    text: 'Das größte Gotteshaus der Stadt. Versorgt Einwohner in der ganzen Stadt.',
+    versorgt: [60, 120, 200, 300, 420],
+    kosten: [{ gold: 3000, bretter: 300, stein: 600 }, { gold: 6000, bretter: 510, stein: 1080, werkzeug: 60 }, { gold: 12000, bretter: 900, stein: 1920, werkzeug: 120 }, { gold: 24000, bretter: 1500, stein: 2800, werkzeug: 200 }, { gold: 45000, bretter: 2400, stein: 3500, werkzeug: 320 }],
+    zeit: [900, 2700, 7200, 18000, 36000] },
+  heiler: { name: 'Heiler', kat: 'dienste', platz: 'frei', dienst: 'heiler', ab: 3,
+    text: 'Kräuter und Salben für Kranke. Versorgt Einwohner in der ganzen Stadt.',
+    versorgt: [50, 100, 170, 260, 360],
+    kosten: [{ gold: 1500, bretter: 250, stein: 200 }, { gold: 3000, bretter: 420, stein: 360, werkzeug: 30 }, { gold: 6000, bretter: 750, stein: 640, werkzeug: 60 }, { gold: 12000, bretter: 1250, stein: 1100, werkzeug: 100 }, { gold: 22500, bretter: 2000, stein: 1800, werkzeug: 160 }],
+    zeit: [600, 1800, 6000, 14400, 28800] },
+  stadtmauer: { name: 'Stadtmauer', kat: 'dienste', platz: 'mauer', ab: 3,
+    text: 'Schützt die ganze Stadt. Sie wächst in 6 Abschnitten.',
+    abschnitte: ['Palisade', 'Holztor', 'Steinmauer', 'Tortürme', 'Wehrtürme', 'Wehrgang'],
+    schutz: [10, 20, 40, 60, 90, 130],
+    kosten: [{ gold: 1500, holz: 800 }, { gold: 2500, bretter: 600, werkzeug: 20 }, { gold: 5000, stein: 1500, werkzeug: 60 }, { gold: 8000, stein: 2000, eisen: 80, werkzeug: 100 }, { gold: 12000, stein: 3000, eisen: 150, werkzeug: 150 }, { gold: 18000, stein: 3800, eisen: 250, werkzeug: 250 }],
+    zeit: [3600, 7200, 14400, 21600, 28800, 43200] }
 };
 
 // Ketten für die Anzeige (Sprechblase antippen)
@@ -172,13 +240,17 @@ const KETTEN = {
   kleidung: ['wolle', 'kleidung'],
   bretter: ['holz', 'bretter'],
   bier: ['hopfen', 'bier'],
-  kerzen: ['wachs', 'kerzen']
+  kerzen: ['wachs', 'kerzen'],
+  kohle: ['holz', 'kohle'],
+  eisen: ['erz', 'eisen'],
+  werkzeug: ['eisen', 'werkzeug'],
+  waffen: ['eisen', 'waffen']
 };
 
 // Vorschau auf spätere Phasen (im Baumenü gesperrt)
 const GESPERRT = [
-  { name: 'Köhlerei', kat: 'rohstoffe', ab: 'Stadt' },
-  { name: 'Kirche', kat: 'dienste', ab: 'Stadt' }
+  { name: 'Burg', kat: 'dienste', ab: 'Residenzstadt' },
+  { name: 'Badehaus', kat: 'dienste', ab: 'Residenzstadt' }
 ];
 
 // Bauplätze (Welt). gebiet: gehört zu einem Gebiet, das erst erschlossen werden muss. ab: nötiger Rang.
@@ -225,9 +297,24 @@ const PLAETZE = [
   { id: 'su5', x: -60, y: 940, typ: 'frei', gebiet: 'sumpf' },
   { id: 'su6', x: 10, y: 910, typ: 'frei', gebiet: 'sumpf' },
   { id: 'su7', x: -195, y: 875, typ: 'frei', gebiet: 'sumpf' },
-  { id: 'su8', x: 50, y: 848, typ: 'frei', gebiet: 'sumpf' }
+  { id: 'su8', x: 50, y: 848, typ: 'frei', gebiet: 'sumpf' },
+  // Stadttor (ab Stadt): hier wird die Stadtmauer gebaut, daneben Kaserne und Waffenschmied
+  { id: 'tor', x: 105, y: 1058, typ: 'mauer', ab: 3 },
+  { id: 'tw1', x: 30, y: 995, typ: 'tor', ab: 3 },
+  { id: 'tw2', x: 185, y: 1000, typ: 'tor', ab: 3 },
+  // Erzberg am Ostufer
+  { id: 'eh1', x: 705, y: 585, typ: 'hang', gebiet: 'erzberg' },
+  { id: 'eh2', x: 795, y: 580, typ: 'hang', gebiet: 'erzberg' },
+  { id: 'eh3', x: 750, y: 640, typ: 'hang', gebiet: 'erzberg' },
+  { id: 'ef1', x: 665, y: 715, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef2', x: 760, y: 720, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef3', x: 855, y: 690, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef4', x: 700, y: 800, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef5', x: 805, y: 795, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef6', x: 650, y: 880, typ: 'frei', gebiet: 'erzberg' },
+  { id: 'ef7', x: 760, y: 880, typ: 'frei', gebiet: 'erzberg' }
 ];
-const PLATZNAME = { wald: 'Bauplatz am Wald', hang: 'Bauplatz am Hang', frei: 'Freier Bauplatz', fluss: 'Bauplatz am Fluss', markt: 'Platz am Marktplatz' };
+const PLATZNAME = { wald: 'Bauplatz am Wald', hang: 'Bauplatz am Hang', frei: 'Freier Bauplatz', fluss: 'Bauplatz am Fluss', markt: 'Platz am Marktplatz', mauer: 'Stadttor', tor: 'Platz am Stadttor' };
 
 // Gebiete hinter dem Schleier. form: Ellipse, die nach dem Erschließen frei wird. ab: nötiger Rang.
 const GEBIETE = {
@@ -239,6 +326,8 @@ const GEBIETE = {
     form: { x: -70, y: 520, rx: 140, ry: 230 } },
   sumpf: { name: 'Sumpf', ab: 2, kosten: { gold: 1500, bretter: 400, stein: 300 }, zeit: 7200, text: 'Trockenlegen: 8 freie Bauplätze',
     form: { x: -70, y: 870, rx: 160, ry: 110 } },
+  erzberg: { name: 'Erzberg', ab: 3, kosten: { gold: 5000, bretter: 1000, stein: 800 }, zeit: 14400, text: 'Brücke über den Fluss: 3 Hangplätze für Erzminen, 7 freie Plätze',
+    form: { x: 760, y: 720, rx: 165, ry: 185 } },
   huegel: { name: 'Burghügel', ab: 4, gesperrt: true, form: { x: 720, y: 260, rx: 130, ry: 150 } }
 };
 const LICHTUNG = { x: 300, y: 465, rx: 280, ry: 305 };
@@ -261,7 +350,13 @@ const AUFTRAEGE = [
     { id: 'buergerhaus', text: 'Bürgerhäuser', ziel: 5 },
     { id: 'zufrieden', text: 'Zufriedenheit in %', ziel: 80 },
     { id: 'gesamt.kerzen', text: 'Kerzen gezogen (gesamt)', ziel: 6000 },
-    { id: 'gesamt.markt', text: 'Gold am Markt verdient (gesamt)', ziel: 20000 }] }
+    { id: 'gesamt.markt', text: 'Gold am Markt verdient (gesamt)', ziel: 20000 }] },
+  { name: 'Von der Stadt zur Residenzstadt', ziele: [
+    { id: 'einwohner', text: 'Einwohner', ziel: 300 },
+    { id: 'steinhaus', text: 'Steinhäuser', ziel: 6 },
+    { id: 'zufrieden', text: 'Zufriedenheit in %', ziel: 80 },
+    { id: 'gesamt.werkzeug', text: 'Werkzeug geschmiedet (gesamt)', ziel: 2500 },
+    { id: 'verteidigung', text: 'Verteidigung', ziel: 150 }] }
 ];
 
 const DATEN = { CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE };

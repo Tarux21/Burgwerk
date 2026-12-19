@@ -117,5 +117,63 @@ k.waren.holz = 120; const v0 = k.gesamt.markt; S.vorspulen(k, 60); ok(k.gesamt.m
 S.marktSetzen(k, 'stein', 2); k.waren.stein = 250; S.vorspulen(k, 60); ok(k.waren.stein > 249 - 1e-9 - 4 && k.waren.stein >= 0.85 * 250 - 1e-9, 'fast voll: verkauft nur über 85 %');
 // Alter Dorf-Spielstand ohne Markt lädt
 const v2 = JSON.parse(JSON.stringify(d)); delete v2.markt; delete v2.gesamt.markt; S.pruefen(v2, 0); ok(v2.markt && v2.gesamt.markt === 0, 'Dorf-Spielstand lädt mit Markt');
+
+// ---------- Phase 3: Stadt ----------
+const c = S.neu(0); c.rang = 2; c.gold = 1e6; for (const w in c.waren) c.waren[w] = 3000; c.plaetze.lager.lvl = 5;
+ok(S.kannErschliessen(c, 'erzberg') === 'Ab Rang Stadt', 'Erzberg erst ab Stadt');
+ok(S.bauen(c, 'f1', 'koehlerei') === 'Ab Rang Stadt' && S.bauen(c, 'tor', 'stadtmauer') === 'Ab Rang Stadt', 'Stadt-Gebäude erst ab Stadt');
+ok(!S.kosten('baecker', 4, c).werkzeug, 'Marktflecken: Stufe 4 ohne Werkzeug');
+c.auftragFertig = true; ok(S.aufsteigen(c) === null && c.rang === 3 && S.rang(c).titel === 'Graf', 'Aufstieg zur Stadt');
+ok(S.kosten('baecker', 4, c).werkzeug === 9 && !S.kosten('baecker', 3, c).werkzeug, 'Stadt: Stufe 4 kostet Werkzeug (9)');
+ok(S.kosten('kaserne', 2, c).werkzeug === 45 && !S.kosten('kirche', 1, c).werkzeug && !S.kosten('koehlerei', 1, c).werkzeug, 'Kaserne kostet Werkzeug, Köhlerei Stufe 1 nicht');
+ok(S.bauen(c, 'f1', 'stadtmauer') === 'Passt nicht auf diesen Platz' && S.bauen(c, 'tor', 'stadtmauer') === null, 'Stadtmauer nur am Stadttor');
+ok(S.erschliessen(c, 'erzberg') === null, 'Erzberg erschließen'); S.vorspulen(c, 14401);
+ok(D.PLAETZE.filter(p => p.gebiet === 'erzberg').every(p => S.platzOffen(c, p)) && D.PLAETZE.filter(p => p.gebiet === 'erzberg' && p.typ === 'hang').length === 3, 'Erzberg: 10 Plätze, 3 am Hang');
+ok(S.bauen(c, 'ef1', 'erzmine') === 'Passt nicht auf diesen Platz' && S.bauen(c, 'eh1', 'erzmine') === null, 'Erzmine nur am Hang');
+['f2', 'f3', 'f4', 'f5', 'f6'].forEach(id => delete c.plaetze[id]);
+ok(S.bauen(c, 'f3', 'koehlerei') === null && S.bauen(c, 'f4', 'schmelze') === null && S.bauen(c, 'f5', 'werkzeugschmied') === null && S.bauen(c, 'tw2', 'waffenschmied') === null, 'Eisen-Betriebe bauen');
+for (const w of ['kohle', 'erz', 'eisen', 'werkzeug', 'waffen']) c.waren[w] = 0;
+['nf1', 'nf2', 'sf1', 'sf2', 'sf3'].forEach(id => { c.gebiete.nord = c.gebiete.sued = { fertig: true }; c.plaetze[id] = { b: 'huette', lvl: 5, bau: null, pause: false, fw: true, bh: true }; });
+S.vorspulen(c, 7200);
+ok(c.gesamt.kohle > 0 && c.gesamt.erz > 0 && c.gesamt.eisen > 0 && c.gesamt.werkzeug > 0 && c.gesamt.waffen > 0, 'Kohle, Erz, Eisen, Werkzeug, Waffen entstehen');
+// Verteidigung: Bürgerwehr 10, Mauer Stufe 1 +10, Wachen mit Waffen 4 je Wache
+ok(S.verteidigung(c) === 20, 'Verteidigung Bürgerwehr + Palisade = 20: ' + S.verteidigung(c));
+ok(S.bauen(c, 'ef2', 'kaserne') === 'Passt nicht auf diesen Platz', 'Kaserne nur am Stadttor');
+c.gebiete.west = { fertig: true }; ok(S.bauen(c, 'tw1', 'kaserne') === null, 'Kaserne bauen'); S.vorspulen(c, 601);
+c.waren.waffen = 100; S.vorspulen(c, 10);
+ok(S.wachen(c) === 4 && S.verteidigung(c) === 36, 'Kaserne: 4 Wachen mit Waffen = +16: ' + S.verteidigung(c));
+c.waren.waffen = 0; S.pause(c, 'tw2'); S.vorspulen(c, 10);
+ok(S.verteidigung(c) === 26 && c.zuletzt.zustand.tw1 === 'mangel:waffen', 'ohne Waffen nur 1,5 je Wache: ' + S.verteidigung(c));
+S.pause(c, 'tw2');
+// Steinhaus: Bürgerhaus + Kirche + Heiler
+Object.assign(c.waren, { brot: 3000, kleidung: 3000, kerzen: 3000, bier: 3000, fleisch: 3000 });
+c.plaetze.mp2 = { b: 'taverne', lvl: 5, bau: null, pause: false }; c.plaetze.f1 = { b: 'brunnen', lvl: 5, bau: null, pause: false };
+c.plaetze.ww1 = { b: 'kapelle', lvl: 5, bau: null, pause: false };
+S.vorspulen(c, 130);
+ok(S.hauser(c).every(h => c.plaetze[h].bh && !c.plaetze[h].sh), 'ohne Kirche und Heiler kein Steinhaus');
+c.plaetze.wf2 = { b: 'kirche', lvl: 5, bau: null, pause: false }; c.plaetze.wf3 = { b: 'heiler', lvl: 5, bau: null, pause: false };
+S.vorspulen(c, 125);
+ok(S.hauser(c).every(h => c.plaetze[h].sh), 'mit Kirche und Heiler werden Bürgerhäuser zu Steinhäusern');
+ok(S.hausEinwohner(c.plaetze.nf1) === 54 && S.auftrag(c).find(z => z.id === 'steinhaus').wert === 5, 'Steinhaus Stufe 5 hat 54 Bewohner, Auftrag zählt');
+delete c.plaetze.wf3; S.vorspulen(c, 1805);
+ok(S.hauser(c).every(h => !c.plaetze[h].sh && c.plaetze[h].bh), 'ohne Heiler zurück zum Bürgerhaus');
+// Überfälle: Ankündigung, Countdown, Bericht
+const o = S.neu(0); o.rang = 2; o.auftragFertig = true; S.aufsteigen(o); o.plaetze.f2.lvl = 5; o.plaetze.w1 = { b: 'holzfaeller', lvl: 3, bau: null, pause: false };
+ok(o.ueberfall.naechster === 7200 && !o.ueberfall.kommt, 'erster Überfall in 2 Stunden');
+S.vorspulen(o, 7201); ok(o.ueberfall.kommt && o.ueberfall.kommt.art === 'woelfe' && o.ueberfall.kommt.rest > 800, 'Wölfe angekündigt mit Countdown');
+o.ueberfall.kommt.staerke = 5; S.vorspulen(o, 901);
+ok(!o.ueberfall.kommt && o.ueberfall.berichte[0].sieg && o.ueberfall.ungelesen === 1 && o.gesamt.abgewehrt === 1, 'schwacher Angriff abgewehrt, Bericht da');
+ok(o.ueberfall.naechster >= 14400 - 901 && o.ueberfall.naechster <= 28800, 'nächster Überfall in 4 bis 8 Stunden');
+o.ueberfall.naechster = 1; o.ueberfall.zahl = 3; S.vorspulen(o, 5); o.ueberfall.kommt.staerke = 100; o.ueberfall.kommt.art = 'raubritter';
+o.waren.holz = 1000; o.gold = 1000; S.vorspulen(o, 901);
+const b = o.ueberfall.berichte[0];
+ok(!b.sieg && b.raub.holz > 0 && b.raub.gold > 0 && b.schaden === 'w1' && o.plaetze.w1.kaputt, 'starker Angriff: Raub und Schaden: ' + JSON.stringify(b.raub));
+S.vorspulen(o, 10); ok(o.zuletzt.zustand.w1 === 'kaputt' && !o.zuletzt.proBetrieb.w1, 'beschädigter Betrieb steht still');
+o.gold = 1e5; o.waren.bretter = 1e4; o.waren.stein = 1e4; o.waren.holz = 1e4;
+ok(S.reparieren(o, 'w1') === null && !o.plaetze.w1.kaputt, 'Reparieren');
+// Stadtmauer hat 6 Abschnitte
+ok(S.maxStufe('stadtmauer') === 6 && S.maxStufe('baecker') === 5, 'Stadtmauer 6 Abschnitte');
+// Marktflecken-Spielstand ohne Überfall-Daten lädt
+const v3 = JSON.parse(JSON.stringify(m)); delete v3.ueberfall; delete v3.uhr; S.pruefen(v3, 0); ok(v3.ueberfall && v3.ueberfall.berichte && v3.uhr === 0, 'Marktflecken-Spielstand lädt');
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

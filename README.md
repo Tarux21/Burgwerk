@@ -26,3 +26,5 @@ Phase 1 „Weiler“: Rathaus, Lagerhaus, Holzhütte, Holzfäller, Steinbruch, J
 Phase 2a „Dorf“: Aufstieg zum Dorf (Vogt); Sägewerk (Bretter), Bauernhof → Mühle → Bäckerei (Brot), Schäferei → Weberei (Kleidung), Kapelle; Hütten wachsen einzeln zu Fachwerkhäusern; Gebiete zum Erschließen auf der offenen Karte (Nordwald, Südwiesen, Westwald); Sprechblasen und Ketten-Anzeige; volles Lager stoppt Betriebe; Unmut mit Wegzug und Streik; zweiter Auftrag der Krone.
 
 Phase 2b „Marktflecken“: Aufstieg zum Marktflecken (Baron); Hopfengarten → Brauerei (Bier), Imkerei → Kerzenzieher (Kerzen); Marktplatz mit Markt (Verkauf pro Ware in drei Stufen) und Taverne (schenkt Bier für die ganze Stadt aus); Fachwerkhäuser wachsen zu Bürgerhäusern; Sumpf zum Trockenlegen mit 8 Bauplätzen; dritter Auftrag der Krone.
+
+Phase 3 „Stadt“: Aufstieg zur Stadt (Graf); Erzberg über die Brücke; Erzmine, Köhlerei, Schmelze, Werkzeugschmied (Werkzeug als Baustoff), Waffenschmied; Kirche und Heiler; Bürgerhäuser wachsen zu Steinhäusern; Stadtmauer in 6 Abschnitten und Kaserne mit Stadtwache; angekündigte Überfälle mit Kampfszene, Bericht, Raub und Reparatur; vierter Auftrag der Krone.
