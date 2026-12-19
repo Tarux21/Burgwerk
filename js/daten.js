@@ -15,6 +15,7 @@ const CFG = {
   marktGrenze: [null, 0.5, 0.85],
   // Ab Stadt: Ausbaustufen 4 und 5 der älteren Gebäude kosten zusätzlich Werkzeug (1 je so viel Gold)
   werkzeugJeGold: 100,
+  abrissErstattung: 0.5,
   // Stadtwache: Verteidigung je Wache mit bzw. ohne Waffen, Waffen je Wache und Minute
   wache: { mitWaffen: 4, ohneWaffen: 1.5, waffen: 0.02 },
   buergerwehr: 10,                  // Grundverteidigung durch die Bürger

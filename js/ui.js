@@ -445,6 +445,7 @@ function infoHtml() {
     h += `<button class="knopf" data-a="ausbau" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Ausbauen'}</button>`;
   } else if (g.kosten) h += `<p class="text ok">Höchste Stufe erreicht.</p>`;
   if (g.arbeiter && p.lvl > 0 && !g.wache) h += `<button class="knopf zweit" data-a="pause">${p.pause ? 'Weiterarbeiten lassen' : 'Pausieren (Arbeiter gehen woanders hin)'}</button>`;
+  if (!g.fest && !g.abschnitte) { const f = S.kannAbreissen(s, id); h += `<button class="knopf zweit abriss" data-a="abreissen" ${f ? 'disabled' : ''}>${f && f !== 'Wird gerade gebaut' ? 'Abreißen: ' + esc(f) : 'Abreißen'}</button>`; }
   return h;
 }
 function marktHtml(p) {
@@ -471,6 +472,7 @@ $('teilInhalt').addEventListener('click', e => {
   const a = e.target.closest('[data-a]'); if (!a) return;
   if (a.dataset.a === 'ausbau') { const f = S.ausbauen(s, ui.auswahl); toast(f || 'Ausbau gestartet'); }
   if (a.dataset.a === 'reparieren') { const f = S.reparieren(s, ui.auswahl); toast(f || 'Repariert'); }
+  if (a.dataset.a === 'abreissen') { abrissFragen(ui.auswahl); return; }
   if (a.dataset.a === 'pause') { S.pause(s, ui.auswahl); toast(s.plaetze[ui.auswahl].pause ? 'Betrieb pausiert' : 'Betrieb arbeitet wieder'); }
   allesNeu();
 });
@@ -498,8 +500,25 @@ function allesNeu() { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZe
 // ---------- Meldungen ----------
 let toastZeit;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('zeigen'); clearTimeout(toastZeit); toastZeit = setTimeout(() => el.classList.remove('zeigen'), 2200); }
-function dialog(titel, html) { $('dlgTitel').textContent = titel; $('dlgText').innerHTML = html; $('dialog').hidden = false; }
-$('dlgOk').onclick = () => { $('dialog').hidden = true; };
+function abrissFragen(id) {
+  const p = s.plaetze[id]; if (!p || S.kannAbreissen(s, id)) return;
+  const g = D.GEBAEUDE[p.b], name = p.b === 'huette' ? hausName(p) : g.name, r = S.abrissErstattung(s, id);
+  const voll = Object.keys(r).some(w => s.waren[w] + r[w] > S.lagerPlatz(s));
+  let h = `<p>Der Platz wird sofort frei. Du bekommst die Hälfte der Baustoffe zurück (kein Gold):</p><div class="kosten">${Object.keys(r).length ? kostenHtml(r) : 'nichts'}</div>`;
+  if (p.b === 'huette' && p.lvl > 0) h += `<p class="warnung">${S.hausEinwohner(p)} Bewohner ziehen weg.</p>`;
+  if (voll) h += `<p class="warnung">Das Lager ist fast voll: was nicht hineinpasst, geht verloren.</p>`;
+  dialog(name + ' abreißen?', h, 'Abreißen', () => {
+    const f = S.abreissen(s, id); if (f) { toast(f); return; }
+    toast(name + ' abgerissen'); lokalSpeichern(); schliessen();
+  });
+}
+let dlgJa = null;
+function dialog(titel, html, ok, ja) {
+  $('dlgTitel').textContent = titel; $('dlgText').innerHTML = html; $('dialog').hidden = false;
+  dlgJa = ja || null; $('dlgOk').textContent = ok || 'Weiter'; $('dlgOk').classList.toggle('rot', !!ja); $('dlgNein').hidden = !ja;
+}
+$('dlgOk').onclick = () => { $('dialog').hidden = true; const f = dlgJa; dlgJa = null; if (f) f(); };
+$('dlgNein').onclick = () => { $('dialog').hidden = true; dlgJa = null; };
 function willkommen(z) {
   if (z.zeit < 60) return;
   const plus = Object.entries(z.plus).filter(([, v]) => Math.abs(v) >= 1).map(([k, v]) => `<span>${ico(k)}${v > 0 ? '+' : '−'}${zahl(Math.abs(v))}</span>`).join('');

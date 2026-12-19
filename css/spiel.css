@@ -70,6 +70,10 @@ h3{font:400 17px "Lilita One",sans-serif;margin:12px 0 4px}
 #dialog{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:50;padding:20px}
 #dialog .box{background:var(--papier);border:3px solid var(--braun);border-radius:20px;padding:18px;max-width:340px;width:100%}
 #dialog .box p{margin:6px 0}
+#dialog .box p.warnung{color:#b8432c;font-weight:800}
+.knopf.rot{background:#d9573b;color:#fff}
+.knopf.zweit.abriss{color:#b8432c;border-color:#b8432c}
+.knopf.zweit.abriss:disabled{color:var(--braun2);border-color:var(--braun)}
 .platz{cursor:pointer}
 @keyframes puls{50%{opacity:.45}}
 .puls{animation:puls 1s infinite}

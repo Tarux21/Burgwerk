@@ -175,5 +175,19 @@ ok(S.reparieren(o, 'w1') === null && !o.plaetze.w1.kaputt, 'Reparieren');
 ok(S.maxStufe('stadtmauer') === 6 && S.maxStufe('baecker') === 5, 'Stadtmauer 6 Abschnitte');
 // Marktflecken-Spielstand ohne Überfall-Daten lädt
 const v3 = JSON.parse(JSON.stringify(m)); delete v3.ueberfall; delete v3.uhr; S.pruefen(v3, 0); ok(v3.ueberfall && v3.ueberfall.berichte && v3.uhr === 0, 'Marktflecken-Spielstand lädt');
+// Abreißen: halbe Baustoffe zurück, kein Gold, Platz frei
+const ab = S.neu(0); ab.plaetze.f3 = { b: 'holzfaeller', lvl: 2, bau: null, pause: false };
+const erw = {}; for (const l of [1, 2]) for (const [w, n] of Object.entries(S.kosten('holzfaeller', l))) if (w !== 'gold') erw[w] = (erw[w] || 0) + n;
+const er = S.abrissErstattung(ab, 'f3');
+ok(Object.keys(erw).every(w => er[w] === Math.floor(erw[w] / 2)) && !er.gold, 'Erstattung = halbe Baustoffe ohne Gold: ' + JSON.stringify(er));
+const holz0 = ab.waren.holz, gold0 = ab.gold;
+ok(S.abreissen(ab, 'f3') === null && !ab.plaetze.f3 && ab.waren.holz === Math.min(S.lagerPlatz(ab), holz0 + (er.holz || 0)) && ab.gold === gold0, 'Abreißen macht den Platz frei');
+ok(S.kannBauen(ab, 'f3', 'brunnen') !== 'Platz ist belegt', 'Platz wieder bebaubar');
+ok(S.kannAbreissen(ab, 'rathaus') && S.kannAbreissen(ab, 'lager'), 'Rathaus und Lagerhaus nicht abreißbar');
+ab.plaetze.f4 = { b: 'brunnen', lvl: 1, bau: { ziel: 2, rest: 10, gesamt: 10 }, pause: false }; ok(S.kannAbreissen(ab, 'f4') === 'Wird gerade gebaut', 'im Bau nicht abreißbar');
+ab.plaetze.f4.bau = null; ab.plaetze.f4.kaputt = true; ok(S.kannAbreissen(ab, 'f4') === 'Erst reparieren', 'beschädigt nicht abreißbar');
+ab.plaetze.tor = { b: 'stadtmauer', lvl: 1, bau: null }; ok(S.kannAbreissen(ab, 'tor'), 'Stadtmauer nicht abreißbar');
+ab.waren.holz = S.lagerPlatz(ab) - 1; ab.plaetze.f5 = { b: 'holzfaeller', lvl: 3, bau: null, pause: false }; S.abreissen(ab, 'f5');
+ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

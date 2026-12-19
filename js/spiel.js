@@ -332,6 +332,28 @@ function ausbauen(s, platzId) {
   p.bau = { ziel: z, rest: bauzeit(p.b, z), gesamt: bauzeit(p.b, z) };
   return null;
 }
+// Abreißen: Platz wird sofort frei, die Hälfte der Baustoffe aller Stufen kommt zurück (kein Gold)
+function abrissErstattung(s, platzId) {
+  const p = s.plaetze[platzId], r = {}; if (!p) return r;
+  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l, s); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
+  for (const w in r) { r[w] = Math.floor(r[w] * CFG.abrissErstattung); if (!r[w]) delete r[w]; }
+  return r;
+}
+function kannAbreissen(s, platzId) {
+  const p = s.plaetze[platzId]; if (!p) return 'Leer';
+  const g = GEBAEUDE[p.b];
+  if (g.fest || g.abschnitte) return 'Kann nicht abgerissen werden';
+  if (p.bau) return 'Wird gerade gebaut';
+  if (p.kaputt) return 'Erst reparieren';
+  return null;
+}
+function abreissen(s, platzId) {
+  const f = kannAbreissen(s, platzId); if (f) return f;
+  const r = abrissErstattung(s, platzId), max = lagerPlatz(s);
+  for (const w in r) s.waren[w] = Math.max(s.waren[w] || 0, Math.min(max, (s.waren[w] || 0) + r[w]));
+  delete s.plaetze[platzId];
+  return null;
+}
 function marktSetzen(s, ware, st) { if (WAREN[ware] && [0, 1, 2].includes(st)) s.markt[ware] = st; }
 function pause(s, platzId) { const p = s.plaetze[platzId]; if (p && GEBAEUDE[p.b].arbeiter) p.pause = !p.pause; }
 
@@ -391,7 +413,7 @@ function aufholen(s, jetzt) {
   return { weg, zeit, gekappt: weg > max, plus };
 }
 
-const SPIEL = { neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
+const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
   kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, marktSetzen, maxStufe, hausZiel,
   wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen };
