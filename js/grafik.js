@@ -5,8 +5,43 @@ const F = {
   gras: '#9ccf6a', gras2: '#8bc45b', gras3: '#b5dc84', wasser: '#5fb3e6', wasser2: '#8ccdf0', st: '#5a3b22',
   holz: '#b07a46', holzS: '#8d5e33', holzH: '#d39a5e', stroh: '#e7c15a', strohS: '#c89d3a', creme: '#f6e7c8', cremeS: '#d9c39b',
   balken: '#6b4426', rot: '#d4553b', rotS: '#a83e2b', stein: '#c2bdb3', steinS: '#8f8a80', steinH: '#dedad2', schiefer: '#5c6f8f', schieferS: '#46566f',
-  blatt: '#4e9a3a', blatt2: '#6fbf4a', blatt3: '#3c7f2c', stamm: '#7a5130', weg: '#e2cf9c', fenster: '#ffe9a8', gruen: '#5f9e3a', gruenS: '#4a7f2c', fahne: '#d4553b'
+  blatt: '#4e9a3a', blatt2: '#6fbf4a', blatt3: '#3c7f2c', stamm: '#7a5130', weg: '#e2cf9c', fenster: '#ffe9a8', gruen: '#5f9e3a', gruenS: '#4a7f2c', fahne: '#d4553b',
+  hang: '#b9b08f', hang2: '#cdc4a3', huegel: '#a9c47a', huegel2: '#bcd68c', ziegel: '#c9714f', ziegelS: '#a65a3c'
 };
+// Jahreszeiten färben nur die Karte (Frühling, Sommer, Herbst, Winter). saison(-1) stellt die Grundfarben wieder her.
+const BASIS = Object.assign({}, F);
+const SAISON = [
+  { gras: '#a9dc74', gras2: '#97d063', gras3: '#c8eb98', blatt: '#6fbf4a', blatt2: '#f4b6cc', blatt3: '#4e9a3a', huegel: '#b3d688', huegel2: '#c6e39a' },
+  { gras: '#8fcb55', gras2: '#7dbd47', gras3: '#b0d870', stroh: '#f0c445', blatt: '#3f8f2e', blatt2: '#5aae3a' },
+  { gras: '#b9c96a', gras2: '#a7b95c', gras3: '#d2d98c', blatt: '#d9822b', blatt2: '#e9a83a', blatt3: '#b8562a', gruen: '#b9a04a', gruenS: '#9a8338', huegel: '#c2b766', huegel2: '#d1c77c' },
+  { gras: '#eaf2f4', gras2: '#dbe7ec', gras3: '#ffffff', blatt: '#4f7f5a', blatt2: '#6d9a74', blatt3: '#3d6a48', gruen: '#cfdde2', gruenS: '#b3c5cc', weg: '#d8d2c4',
+    rot: '#f3f6f8', rotS: '#d3dde4', schiefer: '#eef2f5', schieferS: '#cbd6de', stroh: '#f6f8f9', strohS: '#d3dde4', wasser: '#a9d3ea', wasser2: '#e8f4fa',
+    hang: '#dfe3e3', hang2: '#eef1f1', huegel: '#e3ecef', huegel2: '#f2f6f7' }];
+function saison(i) { Object.assign(F, BASIS); if (SAISON[i]) Object.assign(F, SAISON[i]); }
+// Kleine Tupfer je Jahreszeit (Blüten, Laub, Schnee); feste Positionen, kein Spiel-Zufall
+function saisonTupfer(i) {
+  if (!(i >= 0)) return '';
+  let s = '<g stroke="none">', r = 17;
+  const n = [240, 70, 110, 140][i];
+  for (let k = 0; k < n; k++) {
+    r = (r * 9301 + 49297) % 233280; const x = -180 + r / 233280 * 880; r = (r * 9301 + 49297) % 233280; const y = 120 + r / 233280 * 940;
+    if (x > 495 && x < 665) continue;
+    if (i === 0) s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="2.6" fill="${['#ffffff', '#ffe066', '#f4b6cc', '#c98bd6'][k % 4]}"/>`;
+    else if (i === 1) s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="2.2" fill="${['#ffe066', '#ffffff'][k % 2]}"/>`;
+    else if (i === 2) s += `<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="5" ry="2.6" transform="rotate(${(k * 47) % 180} ${x.toFixed(0)} ${y.toFixed(0)})" fill="${['#d9822b', '#e9a83a', '#b8562a'][k % 3]}" stroke="${F.st}" stroke-width=".8"/>`;
+    else s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="4" fill="#ffffff"/>`;
+  }
+  return s + '</g>';
+}
+// Wanderhändler: Karren mit gestreifter Plane und Ochse
+function haendlerKarren() {
+  return `<ellipse cx="2" cy="3" rx="34" ry="6" fill="#00000022" stroke="none"/>
+<g><rect x="6" y="-13" width="22" height="12" rx="5" fill="#a07a5a"/><circle cx="30" cy="-12" r="6" fill="#a07a5a"/><path d="M33,-17l4,-3M27,-17l-2,-4" stroke-width="1.6"/><path d="M10,-1v4M24,-1v4" stroke-width="2.4"/></g>
+<path d="M-26,-10h30v12h-30z" fill="${F.holz}"/><path d="M4,-4h6" stroke-width="2"/>
+<path d="M-28,-10C-28,-34 6,-34 6,-10Z" fill="#7d4f9e"/><path d="M-20,-27C-21,-20 -21,-14 -20,-10M-11,-31V-10M-2,-29C-1,-22 -1,-16 -2,-10" stroke="#ffcf3f" stroke-width="3"/>
+<circle cx="-19" cy="2" r="6" fill="${F.balken}"/><circle cx="-1" cy="2" r="6" fill="${F.balken}"/><circle cx="-19" cy="2" r="1.6" fill="${F.holzH}"/><circle cx="-1" cy="2" r="1.6" fill="${F.holzH}"/>
+<rect x="-34" y="-8" width="7" height="7" fill="#8e3b52"/><rect x="-36" y="-14" width="9" height="6" fill="#e7c15a"/>`;
+}
 const pt = a => a.map(p => p.map(n => +n.toFixed(1)).join(',')).join(' ');
 
 // Haus-Körper mit Giebel nach vorn, schräg von oben
@@ -206,6 +241,29 @@ const G = {
     const tuch = ['#6b8fd4', '#d4553b', '#e7c15a', '#5f9e3a', '#9b6bd4'].slice(0, Math.min(l, 3));
     tuch.forEach((c, i) => { s += `<rect x="${w / 2 + 5 + i * 4}" y="-13" width="3.5" height="${10 + (i % 2) * 3}" fill="${c}" stroke-width=".8"/>`; });
     if (l >= 2) s += `<g transform="translate(${w / 2 + 2},14)"><path d="M0,0c0,-7 10,-7 10,0z" fill="#fbf7ee"/></g>`;
+    return s;
+  },
+  feuerwache(l) {
+    let s = schatten(26);
+    const ziegel = l >= 3, wand = ziegel ? F.ziegel : F.holz, seite = ziegel ? F.ziegelS : F.holzS, dach = l >= 5 ? F.schiefer : F.rot, dachS = l >= 5 ? F.schieferS : F.rotS;
+    const w = [18, 22, 26, 28, 30][l - 1], h = [13, 15, 17, 19, 21][l - 1];
+    // Steigerturm ab Stufe 3, hinten rechts
+    if (l >= 3) {
+      const th = [0, 0, 30, 38, 48][l - 1], tx = w / 2 - 1, top = -h - th + 12;
+      s += `<rect x="${tx - 5}" y="${top}" width="10" height="${th}" fill="${wand}"/><path d="M${tx + 5},${top + th}l5,-3v${-th}l-5,3z" fill="${seite}"/>`;
+      s += `<path d="M${tx - 7},${top}L${tx + 1},${top - 10}L${tx + 10},${top - 3}L${tx + 7},${top}Z" fill="${dach}"/><rect x="${tx - 2}" y="${top + 5}" width="4" height="6" rx="2" fill="#3a2a1e"/>`;
+      if (l >= 4) s += `<path d="M${tx - 2},${top + 16}a2,2.5 0 0 1 4,0v2h-4z" fill="${F.stroh}" stroke-width="1"/>`;
+      if (l >= 5) s += `<path d="M${tx + 1},${top - 10}V${top - 22}" stroke-width="1.5"/><path d="M${tx + 1},${top - 22}L${tx + 12},${top - 18}L${tx + 1},${top - 14}Z" fill="${F.fahne}"/>`;
+    }
+    s += haus(0, 0, w, h, 20, wand, seite, dach, dachS, 10);
+    if (ziegel) s += `<path d="M${-w / 2},${-h * .35}H${w / 2}M${-w / 2},${-h * .7}H${w / 2}" stroke-width=".6" opacity=".5"/>`;
+    // Tor mit Bogen
+    const dh = h - 3;
+    s += `<path d="M-6,0v${-(dh - 6)}a6,6 0 0 1 12,0v${dh - 6}z" fill="#a83e2b"/><path d="M0,0v${-dh}" stroke-width="1"/>`;
+    // Eimer am Tor, ab Stufe 2 eine Leiter, ab Stufe 4 ein Wasserfass
+    const eimer = x => `<path d="M${x - 3.5},-6h7l-1.2,6h-4.6z" fill="#c2bdb3" stroke-width="1.2"/><path d="M${x - 2.5},-4.5h5" stroke="#5fb3e6" stroke-width="1.6"/>`;
+    s += eimer(-w / 2 - 5) + (l >= 2 ? eimer(-w / 2 - 12) : '');
+    if (l >= 4) s += `<rect x="${w / 2 + 6}" y="-9" width="8" height="9" rx="2" fill="${F.holz}"/><path d="M${w / 2 + 6},-6h8M${w / 2 + 6},-3h8" stroke-width=".8"/>`;
     return s;
   },
   kapelle(l) {
@@ -575,7 +633,7 @@ function landschaft(o = {}) {
   let s = `<rect x="-400" y="-400" width="1400" height="1600" fill="${F.gras2}"/>`;
   s += `<ellipse cx="300" cy="460" rx="270" ry="300" fill="${F.gras}"/><ellipse cx="290" cy="470" rx="170" ry="190" fill="${F.gras3}" opacity=".45"/>`;
   // Hang oben rechts
-  s += `<path d="M360,120C420,90 520,110 600,180L640,420C590,400 540,380 470,390C430,330 400,260 360,120Z" fill="#b9b08f"/><path d="M380,150C430,130 500,150 560,200L590,360C550,350 510,345 475,350C450,290 420,230 380,150Z" fill="#cdc4a3"/>`;
+  s += `<path d="M360,120C420,90 520,110 600,180L640,420C590,400 540,380 470,390C430,330 400,260 360,120Z" fill="${F.hang}"/><path d="M380,150C430,130 500,150 560,200L590,360C550,350 510,345 475,350C450,290 420,230 380,150Z" fill="${F.hang2}"/>`;
   // Fluss
   s += `<path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser}" stroke-width="46"/><path d="M690,-320C680,-200 660,-120 640,-60C560,120 620,260 560,420S600,640 520,800C495,880 545,940 560,1000C575,1080 590,1200 600,1320" fill="none" stroke="${F.wasser2}" stroke-width="10" opacity=".5"/>`;
   // Sumpf unten links (nach dem Trockenlegen eine Wiese mit Graben)
@@ -587,15 +645,16 @@ function landschaft(o = {}) {
     [[-160, 875], [-80, 860], [-15, 905], [-120, 960], [5, 870], [-180, 830]].forEach(([x, y]) => { s += `<path d="M${x},${y}v-14M${x + 4},${y}v-10M${x - 4},${y}v-9" stroke="#4a6b52" stroke-width="2" stroke-linecap="round"/><ellipse cx="${x}" cy="${y - 16}" rx="2" ry="4" fill="${F.balken}"/>`; });
   }
   // Burghügel jenseits des Flusses
-  s += `<path d="M610,420C620,300 680,170 740,150C800,140 840,250 860,420Z" fill="#a9c47a"/><path d="M650,410C665,320 700,220 745,205C790,200 815,290 830,410Z" fill="#bcd68c"/>`;
+  s += `<path d="M610,420C620,300 680,170 740,150C800,140 840,250 860,420Z" fill="${F.huegel}"/><path d="M650,410C665,320 700,220 745,205C790,200 815,290 830,410Z" fill="${F.huegel2}"/>`;
   // Erzberg am Ostufer, nach dem Erschließen mit Brücke
-  s += `<ellipse cx="755" cy="620" rx="125" ry="72" fill="#b9b08f"/><ellipse cx="745" cy="610" rx="95" ry="52" fill="#cdc4a3"/>`;
+  s += `<ellipse cx="755" cy="620" rx="125" ry="72" fill="${F.hang}"/><ellipse cx="745" cy="610" rx="95" ry="52" fill="${F.hang2}"/>`;
   [[700, 600], [790, 590], [760, 645], [820, 625], [720, 640]].forEach(([x, y]) => { s += `<circle cx="${x}" cy="${y}" r="4" fill="#9a5a3a"/>`; });
   if (o.erzberg) s += `<path d="M560,600C610,605 640,620 665,650" fill="none" stroke="${F.weg}" stroke-width="10" stroke-linecap="round"/><g stroke="${F.st}" stroke-width="1.6"><path d="M548,606h60v-10h-60z" fill="${F.holz}"/><path d="M548,596q30,-18 60,0" fill="none" stroke-width="2"/>${[556, 568, 578, 588, 600].map(x => `<path d="M${x},${x < 578 ? 593 - (x - 548) * .4 : 593 - (608 - x) * .4}v-6" stroke-width="1.4"/>`).join('')}</g>`;
   // Burghügel nach dem Freimachen: Weg mit Brücke von der Stadt hinauf
   if (o.huegel) s += `<path d="M420,500C470,470 510,450 545,442M590,440C640,436 690,420 735,345" fill="none" stroke="${F.weg}" stroke-width="10" stroke-linecap="round"/><g stroke="${F.st}" stroke-width="1.6" transform="translate(-10,-160)"><path d="M548,606h60v-10h-60z" fill="${F.holz}"/><path d="M548,596q30,-18 60,0" fill="none" stroke-width="2"/>${[556, 568, 578, 588, 600].map(x => `<path d="M${x},${x < 578 ? 593 - (x - 548) * .4 : 593 - (608 - x) * .4}v-6" stroke-width="1.4"/>`).join('')}</g>`;
   // Wege
   s += `<path d="M105,1060C110,1000 160,960 210,930C240,910 260,880 270,850M300,440C330,500 360,520 405,510M300,440C260,500 230,560 210,640M300,440C320,520 320,560 310,590M300,440C280,390 260,370 250,360M300,440C320,400 340,370 360,350M300,440C250,450 200,460 150,470M-40,900C80,760 200,700 300,640" fill="none" stroke="${F.weg}" stroke-width="10" stroke-linecap="round"/>`;
+  s += saisonTupfer(o.saison);
   // Marktplatz
   s += `<ellipse cx="295" cy="712" rx="82" ry="32" fill="${F.steinH}" stroke="${F.st}" stroke-width="1.6"/><path d="M230,712h130M295,684v56" stroke="${F.steinS}" stroke-width="1" opacity=".6"/>`;
   return s;
@@ -640,6 +699,6 @@ function gebietSchild(name, art, f) {
   return s;
 }
 
-const GRAFIK = { F, G, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
+const GRAFIK = { F, G, saison, haendlerKarren, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
 root.GRAFIK = GRAFIK;
 })(this);

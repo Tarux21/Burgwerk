@@ -30,9 +30,9 @@ s.waren.stein = 50; S.bauen(s, 'f1', 'brunnen'); s.waren.fleisch = 200; S.vorspu
 ok(s.zufrieden > 0.95, 'Zufriedenheit fast 100 % mit Fleisch und Brunnen: ' + s.zufrieden.toFixed(2));
 s.waren.fleisch = 0; S.pause(s, 'w2'); S.vorspulen(s, 600);
 ok(s.zufrieden < 0.55, 'ohne Fleisch sinkt Zufriedenheit: ' + s.zufrieden.toFixed(2));
-// Offline begrenzt auf 8 h
+// Offline begrenzt auf 12 h
 const t = S.neu(0); const r = S.aufholen(t, 24 * 3600 * 1000);
-ok(r.gekappt && Math.abs(r.zeit - 8 * 3600) < 1, 'Offline auf 8 h begrenzt');
+ok(r.gekappt && Math.abs(r.zeit - 12 * 3600) < 1, 'Offline auf 12 h begrenzt');
 // Alte/leere Spielstände
 ok(S.pruefen(null, 5).gold === 60, 'leerer Spielstand -> neu');
 const alt = { gold: 5, waren: { holz: 1 }, plaetze: {}, gesamt: {} }; S.pruefen(alt, 0);
@@ -163,7 +163,7 @@ ok(o.ueberfall.naechster === 7200 && !o.ueberfall.kommt, 'erster Überfall in 2 
 S.vorspulen(o, 7201); ok(o.ueberfall.kommt && o.ueberfall.kommt.art === 'woelfe' && o.ueberfall.kommt.rest > 800, 'Wölfe angekündigt mit Countdown');
 o.ueberfall.kommt.staerke = 5; S.vorspulen(o, 901);
 ok(!o.ueberfall.kommt && o.ueberfall.berichte[0].sieg && o.ueberfall.ungelesen === 1 && o.gesamt.abgewehrt === 1, 'schwacher Angriff abgewehrt, Bericht da');
-ok(o.ueberfall.naechster >= 14400 - 901 && o.ueberfall.naechster <= 28800, 'nächster Überfall in 4 bis 8 Stunden');
+ok(o.ueberfall.naechster >= 28800 - 901 && o.ueberfall.naechster <= 57600, 'nächster Überfall in 8 bis 16 Stunden');
 o.ueberfall.naechster = 1; o.ueberfall.zahl = 3; S.vorspulen(o, 5); o.ueberfall.kommt.staerke = 100; o.ueberfall.kommt.art = 'raubritter';
 o.waren.holz = 1000; o.gold = 1000; S.vorspulen(o, 901);
 const b = o.ueberfall.berichte[0];
@@ -230,6 +230,81 @@ const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) =
 S.vorspulen(kg, 60, 10); ok(S.kannAufsteigen(kg), 'nach dem König kein weiterer Rang');
 // Stadt-Spielstand ohne Kontor lädt
 const v4 = JSON.parse(JSON.stringify(rz)); delete v4.kontor; S.pruefen(v4, 0); ok(v4.kontor && typeof v4.kontor === 'object', 'Stadt-Spielstand lädt');
+}
+// ---------- Ereignisse und Jahreszeiten ----------
+{
+const P = (st, id, b, l, x) => st.plaetze[id] = Object.assign({ b, lvl: l, bau: null, pause: false }, x || {});
+const tag = 86400;
+// Jahreszeiten
+const j = S.neu(0);
+ok(S.jahreszeit(j).name === 'Frühling' && S.jahreszeit(j).woche === 1 && !S.jahreszeit(j).aktiv, 'Spiel beginnt im Frühling, im Weiler noch ohne Wirkung');
+j.rang = 1; S.vorspulen(j, 7 * tag, 600);
+ok(S.jahreszeit(j).name === 'Sommer' && S.jahreszeit(j).woche === 2, 'nach einer Woche ist Sommer');
+ok(Math.abs(S.felderFaktor(j) - 1.15) < 1e-9, 'Sommer: Felder +15 %');
+const jw = S.neu(0); jw.rang = 1; jw.kalender = 21 * tag + 10;
+ok(S.jahreszeit(jw).name === 'Winter' && S.heizen(jw) && Math.abs(S.felderFaktor(jw) - 0.7) < 1e-9, 'Winter: Felder −30 %, Heizen');
+P(jw, 'sf1', 'bauernhof', 2); P(jw, 'w1', 'holzfaeller', 1);
+for (const h of ['f3', 'f4', 'f5']) P(jw, h, 'huette', 3);
+const rw = S.raten(jw), rs = S.raten(Object.assign(JSON.parse(JSON.stringify(jw)), { kalender: 7 * tag }));
+ok(Math.abs(rw.moeglich.sf1 / rs.moeglich.sf1 - 0.7 / 1.15) < 1e-9 && rw.moeglich.w1 === rs.moeglich.w1, 'Winter trifft nur Felder');
+ok(Math.abs(rw.verbrauch.holz - rw.ew * D.CFG.jahreszeiten.heizholz) < 1e-9 && !rs.verbrauch.holz, 'Heizholz nur im Winter');
+const kalt = JSON.parse(JSON.stringify(jw)), warm = JSON.parse(JSON.stringify(jw));
+kalt.waren.holz = 0; delete kalt.plaetze.w1; warm.waren.holz = 500; for (const x of [kalt, warm]) { x.waren.fleisch = 500; x.zufrieden = 0.5; S.vorspulen(x, 300); }
+ok(warm.zufrieden - kalt.zufrieden > 0.05, 'ohne Heizholz frieren die Bürger: ' + kalt.zufrieden.toFixed(2) + ' < ' + warm.zufrieden.toFixed(2));
+// Ereignisse nur beim Spielen, frühestens nach 10 Minuten
+const e = S.neu(0); e.rang = 1; S.sitzungStart(e);
+let ev = null; for (let i = 0; i < 599; i++) ev = ev || S.ereignisTick(e, 1);
+ok(!ev, 'kein Ereignis in den ersten 10 Minuten');
+for (let i = 0; i < 400 && !ev; i++) ev = S.ereignisTick(e, 1);
+ok(ev && ev.art === 'haendler' && e.ereignis.haendler.angebote.length === 3, 'im Dorf kommt der Wanderhändler mit 3 Angeboten');
+const e0 = S.neu(0); S.sitzungStart(e0); let ev0 = null; for (let i = 0; i < 60; i++) ev0 = ev0 || S.ereignisTick(e0, 60);
+ok(!ev0, 'im Weiler keine Ereignisse');
+const vorher = e.ereignis.naechstes - e.ereignis.sitzung; ok(vorher >= 600 && vorher <= 900, 'nächstes Ereignis frühestens 10 Minuten später');
+S.vorspulen(e, 7200, 60); ok(!e.ereignis.haendler, 'kein Ereignis im Hintergrund, Händler zieht weiter') ;
+e.ereignis.haendler = null; S.ereignisTick(e, 0); ok(!e.ereignis.haendler, 'Händler zieht nach einer Stunde weiter');
+// Händler handeln
+const hd = S.neu(0); hd.rang = 1; P(hd, 'lager', 'lagerhaus', 3); for (const w in hd.waren) hd.waren[w] = 100; hd.waren.holz = 500; hd.waren.stein = 400; hd.gold = 99999;
+S.haendlerKommt(hd); const an = hd.ereignis.haendler.angebote;
+ok(an[0].will === 'holz' && an[1].will === 'stein' && an.every(a => a.typ !== 'tausch' || (a.gib !== 'holz' && a.gib !== 'stein')), 'Händler will, wovon du viel hast');
+const g0 = hd.waren[an[0].gib], h0 = hd.waren.holz;
+ok(S.haendlerHandeln(hd, 0) === null && hd.waren.holz === h0 - an[0].willMenge && hd.waren[an[0].gib] === Math.min(S.lagerPlatz(hd), g0 + an[0].gibMenge), 'Tausch klappt');
+ok(S.haendlerHandeln(hd, 0) === 'Schon gehandelt', 'jedes Angebot nur einmal');
+an[2].id = 'baumeister'; ok(S.haendlerHandeln(hd, 2) === null && hd.ereignis.baumeister, 'Baumeister gekauft');
+S.bauen(hd, 'f3', 'brunnen'); ok(hd.plaetze.f3.bau.rest === S.bauzeit('brunnen', 1) / 2 && !hd.ereignis.baumeister, 'Baumeister halbiert die nächste Baustelle');
+S.bauen(hd, 'f4', 'brunnen'); ok(hd.plaetze.f4.bau.rest === S.bauzeit('brunnen', 1), 'danach wieder normal');
+const sp = S.neu(0); sp.rang = 1; sp.gold = 99999; S.haendlerKommt(sp); sp.ereignis.haendler.angebote[2].id = 'kornsaecke'; const l0 = S.lagerPlatz(sp);
+S.haendlerHandeln(sp, 2); ok(Math.abs(S.lagerPlatz(sp) - l0 * 1.2) < 1e-9, 'Kornsäcke: Lager +20 %'); S.vorspulen(sp, 86401, 600); ok(S.lagerPlatz(sp) === l0, 'nach einem Tag wieder normal');
+const arm = S.neu(0); arm.rang = 1; arm.gold = 0; S.haendlerKommt(arm); ok(S.haendlerHandeln(arm, 2) !== null, 'ohne Gold kein Kauf');
+// Unglücke
+const u = S.neu(0); u.rang = 2; P(u, 'w1', 'holzfaeller', 2); for (const h of ['f3', 'f4']) P(u, h, 'huette', 3);
+let m = null; for (let i = 0; i < 20 && !(m && m.id === 'feuer'); i++) { for (const id in u.plaetze) u.plaetze[id].kaputt = false; m = S.unglueck(u); }
+ok(m && m.id === 'feuer' && !m.abgewendet && u.plaetze[m.ziel].kaputt, 'Feuer ohne Feuerwache beschädigt einen Betrieb');
+P(u, 'f5', 'feuerwache', 5); u.plaetze.w1.kaputt = false; let fe = null;
+for (let i = 0; i < 30; i++) { const x = S.unglueck(u); if (x && x.id === 'feuer') { fe = x; break; } }
+ok(fe && fe.abgewendet && fe.schutz === 1 && !u.plaetze.w1.kaputt, 'mit voller Feuerwache wird das Feuer gelöscht');
+ok(!D.CFG.unglueck.arten.filter(a => a.id === 'seuche').some(a => a.ab > 2) || [...Array(40)].every(() => { const x = S.unglueck(u); return !x || x.id !== 'seuche'; }), 'keine Seuche vor der Stadt');
+const ms = S.neu(0); ms.rang = 2; P(ms, 'sf1', 'bauernhof', 2); for (const h of ['f3', 'f4']) P(ms, h, 'huette', 3);
+let mx = null; for (let i = 0; i < 40 && !(mx && mx.id === 'missernte' && !mx.abgewendet); i++) { ms.plaetze.sf1.kaputt = false; ms.ereignis.effekte = []; mx = S.unglueck(ms); }
+const r0 = S.raten(ms).moeglich.sf1; ok(mx && mx.id === 'missernte' && Math.abs(S.felderFaktor(ms) - 0.5) < 1e-9, 'Missernte halbiert die Felder');
+S.vorspulen(ms, 14401, 600); ok(Math.abs(S.felderFaktor(ms) - 1) < 1e-9, 'Missernte vorbei nach 4 Stunden');
+// Feste
+const f = S.neu(0); f.rang = 1; ok(S.kannFest(f, 'markttag') === 'Ab Rang Marktflecken', 'Feste ab Marktflecken');
+f.rang = 2; for (const h of ['f3', 'f4', 'f5']) P(f, h, 'huette', 3); for (const w in f.waren) f.waren[w] = 9999; f.gold = 99999; P(f, 'lager', 'lagerhaus', 5);
+ok(S.kannFest(f, 'turnier') === 'Ab Rang Stadt', 'Turnier ab Stadt');
+const st0 = S.steuer(f, 100), gf = f.gold, k = S.festKosten(f, 'markttag');
+ok(S.fest(f, 'markttag') === null && Math.abs(S.steuer(f, 100) - st0 * (1.2)) < 1e-6 && f.gold === gf - k.gold, 'Markttag: +20 % Steuern, Kosten bezahlt');
+ok(S.kannFest(f, 'erntedank') === 'Es wird schon gefeiert', 'nur ein Fest gleichzeitig');
+S.vorspulen(f, 14401, 600); ok(Math.abs(S.steuer(f, 100) - 100 * D.CFG.steuerProEinwohner * (D.CFG.steuerFaktor[0] + D.CFG.steuerFaktor[1] * f.zufrieden)) < 1e-6 && S.kannFest(f, 'erntedank') === 'Das Rathaus braucht noch eine Pause', 'nach dem Fest Pause');
+S.vorspulen(f, 86400, 600); for (const w in f.waren) f.waren[w] = 3000; ok(S.kannFest(f, 'erntedank') === null, 'nach einem Tag wieder feiern');
+const tu = S.neu(0); tu.rang = 3; for (const w in tu.waren) tu.waren[w] = 9999; tu.gold = 99999; P(tu, 'lager', 'lagerhaus', 5); const v0 = S.verteidigung(tu);
+S.fest(tu, 'turnier'); ok(S.verteidigung(tu) === Math.round(v0 * 1.3), 'Turnier: +30 % Verteidigung');
+// Überfälle während man weg ist: höchstens einer
+const ov = S.neu(0); ov.rang = 3; ov.ueberfall.naechster = 10; ov.ueberfall.zahl = 3; for (const h of ['f3', 'f4', 'f5']) P(ov, h, 'huette', 5);
+S.aufholen(ov, 12 * 3600 * 1000); ok(ov.ueberfall.berichte.length === 1 && !ov.ueberfall.kommt && ov._offline === undefined, 'in 12 h Abwesenheit nur ein Überfall');
+ov.ueberfall.naechster = 10; S.vorspulen(ov, 1000); ok(ov.ueberfall.berichte.length === 2, 'beim Spielen geht es normal weiter');
+// Alter Spielstand bekommt Kalender
+const alt = S.neu(0); delete alt.kalender; delete alt.ereignis; delete alt.gemeldet; S.pruefen(alt, 0);
+ok(alt.kalender === 0 && alt.ereignis.effekte && alt.gemeldet.beginn === -1, 'alter Spielstand startet im Frühling');
 }
 // Abreißen: halbe Baustoffe zurück, kein Gold, Platz frei
 const ab = S.neu(0); ab.plaetze.f3 = { b: 'holzfaeller', lvl: 2, bau: null, pause: false };

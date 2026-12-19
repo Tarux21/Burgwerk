@@ -11,7 +11,7 @@ Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen.
 | Grafik | Bilderbuch-Stil, leicht schräg von oben, warme Farben |
 | Ton | Vorerst keiner |
 | Spielform | Karte mit festen Bauplätzen, verschiebbar und zoombar, dazu Menüs für Lager und Zahlen |
-| Zeit | Läuft offline weiter, begrenzt durch Lagerplatz und eine Höchstdauer (Vorschlag: 8 Stunden) |
+| Zeit | Läuft offline weiter, begrenzt durch Lagerplatz und höchstens 12 Stunden. Ein Spieljahr (4 Wochen) bis zum König |
 | Spieldauer bis König | Etwa ein Monat oder länger, bei mehreren kurzen Runden am Tag |
 | Speichern | Automatisch im Claude-Konto, zusätzlich eine Sicherung im Handy-Browser |
 
@@ -108,10 +108,12 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg geh�
 
 ## Ereignisse
 
-- **Jahreszeiten:** Im Winter wächst kein Getreide und Holz wird zum Heizen gebraucht. Die Karte wird verschneit.
-- **Wanderhändler:** Er kommt für kurze Zeit mit seltenen Waren oder Tauschangeboten.
+- **Jahreszeiten:** Jede dauert eine Woche. Im Winter tragen die Felder weniger und Holz wird zum Heizen gebraucht. Die Karte verändert sich mit.
+- **Wanderhändler:** Er kommt für kurze Zeit mit Tauschangeboten und einer Besonderheit.
 - **Unglücke:** Missernte, Feuer und Seuche. Brunnen, Feuerwache und Heiler schützen davor.
-- **Feste:** Markttag, Turnier oder Erntedank kosten Waren und bringen eine Weile mehr Zufriedenheit und Steuern.
+- **Feste:** Markttag, Turnier oder Erntedank kosten Waren und bringen eine Weile mehr Steuern, Zufriedenheit oder Verteidigung.
+
+Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 
 ## Tochterstädte und Handel
 
@@ -182,6 +184,21 @@ Jeder Abschnitt ist sichtbar und erhöht die Verteidigung. Die fertige Burg geh�
 - **Dauer laut Balance-Bot (gesamtes Spiel bis König):** Alle 30 Minuten: Residenzstadt nach 6,2 Tagen, König nach 11,1 Tagen. Alle 2 Stunden: 7,0 und 13,3 Tage. Alle 4 Stunden: 12,2 und 18,0 Tage. Der Rest bis etwa einen Monat kommt mit dem Endspiel.
 - **Königsstadt:** Der Titel ist erreicht; neue Inhalte für den König kommen mit dem Endspiel.
 
+## Entscheidungen für die Ereignisse
+
+- **Spiellänge:** Lang. Das Spiel ist ein Spieljahr: Start im Frühling, König etwa nach 4 Wochen, bei 1–2 Besuchen am Tag von je etwa 10 Minuten. Länger wird es über die Aufträge, nicht über Bauzeiten.
+- **Ohne dich** arbeitet die Stadt bis zu 12 Stunden weiter (vorher 8).
+- **Jahreszeiten (ab Dorf):** je eine Woche, das Spiel beginnt im Frühling. Sommer: Felder +15 %. Winter: Felder −30 % (Getreide, Hopfen, Wachs) und Heizholz (0,04 Holz je Einwohner und Minute; fehlt es, sinkt die Zufriedenheit um bis zu 10 %). Frühling und Herbst: normal.
+- **Karte je Jahreszeit:** Farben und Details. Frühling Blüten und rosa Bäume, Sommer sattes Grün, Herbst Laub, Winter Schnee auf Boden und Dächern und ein heller Fluss. Oben zeigt ein Feld die Jahreszeit; antippen erklärt die Wirkung.
+- **Ankündigung:** 2 Tage vorher ein Fenster („Der Winter naht“), zum Beginn ein großes Titelbild („Winter, Jahr 1, Woche 4“). Verpasste Ankündigungen: nur die neueste.
+- **Ereignisse nur beim Spielen:** frühestens 10 Minuten nach dem Öffnen, danach eins alle 10–15 Minuten. Nichts staut sich an. Nach 5 Minuten Pause beginnt eine neue Sitzung.
+- **Wanderhändler (ab Dorf):** Karren auf dem Marktplatz, bleibt 1 Stunde, kommt höchstens alle 12 Stunden. 2 Tauschangebote (er will, wovon du viel hast) und 1 Besonderheit für Gold: Baumeister (nächste Baustelle doppelt so schnell), Kornsäcke (Lager +20 % für 1 Tag) oder Spielleute (+10 % Zufriedenheit für 4 Stunden). Preis: 1–1,5 Stunden Steuern.
+- **Unglücke (ab Marktflecken):** Feuer (Schutz: Feuerwache), Missernte (Brunnen), ab Stadt Seuche (Heiler). Der Schutz ist der Anteil der abgedeckten Einwohner; mit dieser Wahrscheinlichkeit wird das Unglück abgewendet. Feuer beschädigt einen Betrieb (Reparatur wie nach Überfällen), Missernte halbiert 4 Stunden die Felder, Seuche bremst 4 Stunden alle Betriebe um 20 %. Danach kommt ein Bericht. Das Rathaus zeigt den Schutz.
+- **Feuerwache:** neues Dienstgebäude ab Marktflecken, deckt 40–480 Einwohner ab.
+- **Feste (ab Marktflecken), im Rathaus:** Markttag +20 % Steuern, Erntedank +15 % Zufriedenheit, Turnier (ab Stadt) +30 % Verteidigung. Ein Fest hält 4 Stunden, danach 1 Tag Pause. Die Kosten wachsen mit den Einwohnern.
+- **Überfälle:** auch wenn du weg bist, aber höchstens einer pro Abwesenheit. Abstand 8–16 Stunden (vorher 4–8).
+- **Dauer laut Balance-Bot (bis König, mit Jahreszeiten):** 2 Besuche am Tag: Residenzstadt nach 22 Tagen, König nach 30,5 Tagen. Alle 6 Stunden: 18,3 und 28,1 Tage. Alle 2 Stunden: 8,2 und 13,4 Tage. Die Aufträge mussten dafür nicht schwerer werden. Feste und Händler sind im Bot nicht mitgerechnet.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -190,11 +207,10 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 2. **Dorf und Marktflecken:** Ketten für Brot, Kleidung, Bier und Kerzen, Sägewerk, Dienstgebäude, Zufriedenheit mit ihren Stufen, Arbeiter mit Pause-Knopf, Aufträge der Krone, Gebietsfreischaltung.
 3. **Eisen und Verteidigung:** Erzmine, Köhlerei, Schmelze, Schmiede, Kaserne, Überfälle, Burgabschnitte.
 3b. **Residenzstadt (vorgezogen):** Burghügel, Burg als Großbau, Kontor mit Wein und Salz, Badehaus, Patrizierhaus, fremdes Heer, Auftrag zum König.
-4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste.
+4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste, Feuerwache. *Erledigt.*
 5. **Reich:** Tochterstädte, Kontor, Handelsrouten, Reichskarte.
 6. **Endspiel:** Königstitel, Großbauten, Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
 
 ## Noch offen, wird später entschieden
 
 - Genaue Zahlen für Kosten, Zeiten und Produktion. Die kommen aus dem Balance-Test.
-- Die genaue Grenze für Offline-Fortschritt. Vorschlag: 8 Stunden, durch Upgrades erweiterbar.

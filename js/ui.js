@@ -49,7 +49,14 @@ const ICO = {
   schild: '<path d="M9 1.5l6.5 2.5v5c0 4-3 6.5-6.5 8-3.5-1.5-6.5-4-6.5-8V4z" fill="#d4553b" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 2v14" stroke="#fff" stroke-width="1.8"/>',
   angriff: '<path d="M3 15L13 3M15 15L5 3" stroke="#4a3020" stroke-width="3" stroke-linecap="round"/><path d="M3 15L13 3M15 15L5 3" stroke="#c2bdb3" stroke-width="1.5" stroke-linecap="round"/>',
   kaputt: '<path d="M3 15l7-7" stroke="#7a5130" stroke-width="2.6" stroke-linecap="round"/><path d="M8 3h6l2 3-2 3H8z" fill="#8f8a80" stroke="#4a3020" stroke-width="1.4" stroke-linejoin="round"/>',
-  uhr: '<circle cx="9" cy="9" r="7" fill="#fff" stroke="#4a3020" stroke-width="1.6"/><path d="M9 5v4l3 2" fill="none" stroke="#4a3020" stroke-width="1.6"/>'
+  uhr: '<circle cx="9" cy="9" r="7" fill="#fff" stroke="#4a3020" stroke-width="1.6"/><path d="M9 5v4l3 2" fill="none" stroke="#4a3020" stroke-width="1.6"/>',
+  j0: '<circle cx="9" cy="9" r="2.6" fill="#ffcf3f" stroke="#4a3020" stroke-width="1.2"/><g fill="#f4b6cc" stroke="#4a3020" stroke-width="1.2"><circle cx="9" cy="3.6" r="2.6"/><circle cx="9" cy="14.4" r="2.6"/><circle cx="3.6" cy="9" r="2.6"/><circle cx="14.4" cy="9" r="2.6"/></g>',
+  j1: '<circle cx="9" cy="9" r="4.5" fill="#ffcf3f" stroke="#4a3020" stroke-width="1.4"/><path d="M9 1v2.2M9 14.8V17M1 9h2.2M14.8 9H17M3.3 3.3l1.6 1.6M13.1 13.1l1.6 1.6M3.3 14.7l1.6-1.6M13.1 4.9l1.6-1.6" stroke="#4a3020" stroke-width="1.5"/>',
+  j2: '<path d="M9 1.5c5 3.5 5 11.5 0 15c-5-3.5-5-11.5 0-15z" fill="#e9a83a" stroke="#4a3020" stroke-width="1.4"/><path d="M9 4v12" stroke="#4a3020" stroke-width="1"/>',
+  j3: '<g stroke="#5fb3e6" stroke-width="2" stroke-linecap="round"><path d="M9 1.5v15M2.5 5.2l13 7.6M2.5 12.8l13-7.6"/></g>',
+  fest: '<path d="M2 16V3M16 16V3M2 4q7 6 14 0" fill="none" stroke="#4a3020" stroke-width="1.5"/><path d="M5 6l1.5 4 1.5-3.4z" fill="#d4553b" stroke="#4a3020" stroke-width=".8"/><path d="M10 6.6l1.5 3.6 1.5-4.2z" fill="#5fb3e6" stroke="#4a3020" stroke-width=".8"/>',
+  feuer: '<path d="M4 16c-2-6 3-7 5-14c3 5 7 8 5 14z" fill="#f26b2a" stroke="#4a3020" stroke-width="1.4"/><path d="M7 16c-1-3 1-4 2-7c1.5 2.5 3 4 2 7z" fill="#ffcf3f"/>',
+  haendler: '<path d="M2 11h11v4H2z" fill="#b07a46" stroke="#4a3020" stroke-width="1.3"/><path d="M1.5 11C1.5 4 13.5 4 13.5 11z" fill="#7d4f9e" stroke="#4a3020" stroke-width="1.3"/><circle cx="5" cy="15.5" r="1.8" fill="#6b4426" stroke="#4a3020"/><circle cx="11" cy="15.5" r="1.8" fill="#6b4426" stroke="#4a3020"/>'
 };
 const ico = k => `<svg class="ico" viewBox="0 0 18 18">${ICO[k] || ''}</svg>`;
 const warenName = w => w === 'gold' ? 'Gold' : w === 'taverne' ? 'Bier aus der Taverne' : (D.WAREN[w] ? D.WAREN[w].name : D.WUNSCHNAME[w] || w);
@@ -103,8 +110,8 @@ const loslassen = e => {
   if (!zeiger.has(e.pointerId)) return;
   zeiger.delete(e.pointerId);
   if (!bewegt && zeiger.size === 0 && e.type === 'pointerup') {
-    const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest('[data-p],[data-g]');
-    if (g && g.dataset.g) gebietTippen(g.dataset.g); else tippen(g ? g.dataset.p : null);
+    const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest('[data-p],[data-g],[data-h]');
+    if (g && g.dataset.h) { if (!ui.setzen) { oeffnen('haendler'); zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); } } else if (g && g.dataset.g) gebietTippen(g.dataset.g); else tippen(g ? g.dataset.p : null);
   }
   start = { ans: { ...ansicht }, p: [...zeiger.values()].map(p => ({ ...p })) };
 };
@@ -122,7 +129,10 @@ function blaseFuer(id) {
   if (p.b === 'huette' && z.hausFehlt && z.hausFehlt[id]) return blase(ICO[z.hausFehlt[id]], false);
   return '';
 }
+function saisonIndex() { const jz = S.jahreszeit(s); return jz.aktiv ? jz.idx : -1; }
+const HAENDLER_ORT = { x: 300, y: 772 };
 function karteZeichnen() {
+  Gr.saison(saisonIndex());
   const teile = Gr.deko(D.PLAETZE);
   const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
   for (const pl of D.PLAETZE) {
@@ -146,6 +156,7 @@ function karteZeichnen() {
   }
   const mauer = s.plaetze.tor; if (mauer && mauer.lvl > 0) teile.push(...Gr.mauerRing(mauer.lvl).map(([y, x]) => [y, x]));
   teile.push(...ueberfallSzene());
+  if (s.ereignis && s.ereignis.haendler) teile.push([HAENDLER_ORT.y, `<g class="platz" data-h="1" transform="translate(${HAENDLER_ORT.x},${HAENDLER_ORT.y})" ${strich}><g transform="scale(1.7)">${Gr.haendlerKarren()}</g><g transform="translate(-10,-78)"><path d="M-16,-16h32a6,6 0 0 1 6,6v18a6,6 0 0 1 -6,6h-12l-4,8 -4,-8h-12a6,6 0 0 1 -6,-6v-18a6,6 0 0 1 6,-6z" fill="#fff"/><circle cy="-1" r="8" fill="#ffcf3f"/><path d="M0,-5v8" stroke-width="1.6"/></g><circle r="40" cy="-30" fill="transparent" stroke="none"/></g>`]);
   teile.sort((a, b) => a[0] - b[0]);
   // Noch nicht erschlossene Gebiete: gestrichelte Grenze und Schild
   let schilder = '', grenzen = '';
@@ -158,7 +169,8 @@ function karteZeichnen() {
     schilder += `<g class="platz" data-g="${id}" transform="translate(${g.form.x},${g.form.y + 20})" ${strich}><rect x="-70" y="-60" width="140" height="70" fill="transparent" stroke="none"/>${Gr.gebietSchild(g.name, art, f)}</g>`;
   }
   const fertig = id => !!(s.gebiete[id] && s.gebiete[id].fertig);
-  welt.innerHTML = Gr.landschaft({ sumpfTrocken: fertig('sumpf'), erzberg: fertig('erzberg'), huegel: fertig('huegel') }) + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
+  welt.innerHTML = Gr.landschaft({ sumpfTrocken: fertig('sumpf'), erzberg: fertig('erzberg'), huegel: fertig('huegel'), saison: saisonIndex() }) + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
+  Gr.saison(-1);
   kartenStand = kartenSignatur();
 }
 let kartenStand = '';
@@ -187,7 +199,7 @@ function kartenSignatur() {
   const u = s.ueberfall || {};
   return JSON.stringify([Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.sh, p.ph, p.kaputt, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
     u.kommt ? Math.round(40 * u.kommt.rest / D.CFG.ueberfall.vorwarnung) : -1, !!ui.kampf,
-    Object.keys(s.plaetze).map(blaseFuer).map(x => x.length), Object.entries(s.gebiete).map(([k, g]) => [k, g.fertig || Math.round(20 * g.rest / g.gesamt)]), s.rang, z ? 1 : 0]);
+    Object.keys(s.plaetze).map(blaseFuer).map(x => x.length), Object.entries(s.gebiete).map(([k, g]) => [k, g.fertig || Math.round(20 * g.rest / g.gesamt)]), s.rang, z ? 1 : 0, saisonIndex(), !!(s.ereignis && s.ereignis.haendler)]);
 }
 
 // ---------- Tippen auf die Karte ----------
@@ -221,9 +233,111 @@ function hudZeichnen() {
   else if (S.wegzug(s) > 0) warn += `<span class="chip warn">${ico('leute')}Wegzug</span>`;
   else if (s.unmut > 0) warn += `<span class="chip warn">${ico('mies')}Unmut</span>`;
   const u = s.ueberfall; if (s.rang >= 3 && u && u.kommt) warn += `<span class="chip warn" data-hud="krone">${ico('angriff')}${esc(u.kommt.name)} in ${dauer(u.kommt.rest)}</span>`;
+  const jz = S.jahreszeit(s);
+  if (jz.aktiv) warn += `<span class="chip" data-hud="jahr">${ico('j' + jz.idx)}${esc(jz.name)} · noch ${tage(jz.rest)}</span>`;
+  for (const e of S.effekte(s)) {
+    if (e.fest) warn += `<span class="chip" data-hud="rathaus">${ico('fest')}${esc(festName(e.quelle))} · ${dauer(e.bis - s.uhr)}</span>`;
+    else if (e.art === 'seuche' || e.art === 'missernte') warn += `<span class="chip warn">${ico('mies')}${e.art === 'seuche' ? 'Seuche' : 'Missernte'} · ${dauer(e.bis - s.uhr)}</span>`;
+  }
+  const hd = s.ereignis && s.ereignis.haendler; if (hd) warn += `<span class="chip" data-hud="haendler">${ico('haendler')}Händler · ${dauer(hd.bis - s.uhr)}</span>`;
   $('hud').innerHTML = `<span class="chip">${ico('gold')}${zahl(s.gold)}</span>${w('holz')}${w('stein')}${s.rang >= 1 ? w('bretter') : ''}${w('fleisch')}<span class="chip">${ico('leute')}${r.ew}</span><span class="chip">${ico(s.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(s.zufrieden * 100)} %</span>${warn}`;
 }
-$('hud').addEventListener('click', e => { const c = e.target.closest('[data-hud]'); if (c) oeffnen(c.dataset.hud); });
+$('hud').addEventListener('click', e => {
+  const c = e.target.closest('[data-hud]'); if (!c) return;
+  const h = c.dataset.hud;
+  if (h === 'jahr') return jahrDialog();
+  if (h === 'rathaus') { ui.auswahl = 'rathaus'; return oeffnen('info'); }
+  if (h === 'haendler') { oeffnen('haendler'); return zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); }
+  oeffnen(h);
+});
+const tage = sek => sek >= 86400 ? (sek < 2 * 86400 ? '1 Tag' : Math.floor(sek / 86400) + ' Tage') : dauer(sek);
+const festName = id => (D.CFG.feste.arten.find(f => f.id === id) || {}).name || '';
+// ---------- Jahreszeiten ----------
+const JZ = D.CFG.jahreszeiten;
+function saisonWirkung(i, ew) {
+  const f = Math.round((JZ.felder[i] - 1) * 100), w = [];
+  w.push(['Felder', f ? (f > 0 ? '+' : '−') + Math.abs(f) + ' %' : 'normal', 'Getreide, Hopfen, Wachs']);
+  if (i === 3) w.push(['Heizholz', '+' + komma(ew * JZ.heizholz), 'Holz pro Minute']);
+  return w;
+}
+const SAISON_TEXT = ['Die Wiesen blühen, alles wächst wie gewohnt.', 'Die Felder tragen reichlich.', 'Das Laub fällt. Lege Vorräte für den Winter an.', 'Die Felder tragen weniger, die Häuser heizen mit Holz.'];
+const werteHtml = w => `<div class="werte">${w.map(([a, b, c]) => `<div class="wert"><span>${esc(a)}</span><b>${esc(b)}</b><span>${esc(c)}</span></div>`).join('')}</div>`;
+function jahrDialog() {
+  const jz = S.jahreszeit(s), n = (jz.idx + 1) % 4;
+  dialog(`${jz.name}, Jahr ${jz.jahr}`, `<p class="text">Woche ${jz.woche}. ${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${tage(jz.rest)} beginnt der ${esc(JZ.namen[n])}.</p>`);
+}
+function titelkarte(jz) {
+  const n = JZ.namen[(jz.idx + 1) % 4];
+  const el = document.createElement('div'); el.id = 'titelkarte';
+  el.innerHTML = `<div class="tk j${jz.idx}"><svg viewBox="0 0 18 18" class="gross">${ICO['j' + jz.idx]}</svg><div class="name">${esc(jz.name)}</div><div class="unter">Jahr ${jz.jahr} · Woche ${jz.woche}</div><p class="text">${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In einer Woche kommt der ${esc(n)}.</p><button class="knopf">Weiter</button></div>`;
+  el.querySelector('button').onclick = () => el.remove();
+  document.body.appendChild(el);
+}
+// Ankündigung 2 Tage vorher (Fenster) und zum Beginn (Titelbild); verpasste: nur die neueste
+function jahreszeitMelden() {
+  const jz = S.jahreszeit(s); if (!jz.aktiv || $('titelkarte')) return false;
+  const g = s.gemeldet;
+  if (g.beginn < jz.n) { g.beginn = jz.n; g.vor = Math.max(g.vor, jz.n); titelkarte(jz); lokalSpeichern(); return true; }
+  if (jz.rest <= JZ.vorwarnung && g.vor < jz.n + 1) {
+    g.vor = jz.n + 1; const i = (jz.idx + 1) % 4;
+    dialog(`Der ${JZ.namen[i]} naht`, `<p class="text">In ${tage(jz.rest)} beginnt der ${esc(JZ.namen[i])} und dauert eine Woche.</p>${werteHtml(saisonWirkung(i, S.einwohner(s)))}${i === 3 ? '<p class="text">Lege jetzt Brot und Holz zurück.</p>' : ''}`, 'Verstanden');
+    lokalSpeichern(); return true;
+  }
+  return false;
+}
+// ---------- Ereignisse ----------
+function ereignisZeigen(ev) {
+  if (!ev) return;
+  if (ev.art === 'haendler') { toast('Ein Wanderhändler ist am Markt angekommen'); karteZeichnen(); return; }
+  const pr = Math.round(ev.schutz * 100), ziel = ev.ziel && s.plaetze[ev.ziel], zname = ziel ? (ziel.b === 'huette' ? hausName(ziel) : D.GEBAEUDE[ziel.b].name) : '';
+  const schutzBox = [ev.id === 'feuer' ? 'Brandschutz' : ev.id === 'seuche' ? 'Schutz vor Seuchen' : 'Schutz vor Missernte', pr + ' %', ev.schutzName + (pr === 0 ? ' bauen' : pr < 100 ? ' ausbauen' : '')];
+  if (ev.abgewendet) {
+    const t = { feuer: ['Brand gelöscht!', 'In der Stadt brach ein Feuer aus. Die Feuerwache war rechtzeitig da.'], seuche: ['Seuche abgewendet!', 'Eine Krankheit ging um. Der Heiler hat alle gesund gepflegt.'], missernte: ['Ernte gerettet!', 'Die Felder waren zu trocken. Mit Wasser aus den Brunnen wurde die Ernte gerettet.'] }[ev.id];
+    dialog(t[0], `<p class="text">${t[1]}</p>${werteHtml([schutzBox])}`);
+  } else if (ev.id === 'feuer') {
+    if (ziel) { const pl = S.platz(ev.ziel); zentrieren(pl.x, pl.y - 25); }
+    dialog(`Feuer: ${zname}`, `<p class="text">Ein Feuer hat ${esc(zname)} beschädigt. Der Betrieb steht still, bis du ihn reparierst: Tippe ihn auf der Karte an.</p>${werteHtml([schutzBox, ['Reparatur', zahl(S.reparaturKosten(s, ev.ziel).gold || 0), 'Gold und Baustoffe']])}`);
+  } else if (ev.id === 'seuche') dialog('Seuche in der Stadt', `<p class="text">Viele Bürger sind krank. 4 Stunden lang arbeiten alle Betriebe 20 % langsamer.</p>${werteHtml([schutzBox])}`);
+  else dialog('Missernte', `<p class="text">Schädlinge auf den Feldern: Bauernhöfe, Hopfengärten und Imkereien liefern 4 Stunden lang nur die Hälfte.</p>${werteHtml([schutzBox])}`);
+  allesNeu(); lokalSpeichern();
+}
+function haendlerHtml() {
+  const h = s.ereignis.haendler;
+  if (!h) return '<p class="text">Der Händler ist weitergezogen. Er kommt ab und zu wieder, während du spielst.</p>';
+  let x = `<p class="text">Der Händler bleibt noch ${dauer(h.bis - s.uhr)}. Jedes Angebot gibt es einmal.</p>`;
+  h.angebote.forEach((a, i) => {
+    let titel, preis, k;
+    if (a.typ === 'tausch') { titel = `${ico(a.gib)}${zahl(a.gibMenge)} ${esc(warenName(a.gib))}`; k = { [a.will]: a.willMenge }; preis = `für ${zahl(a.willMenge)} ${esc(warenName(a.will))}`; }
+    else { const b = D.CFG.haendler.besonderes.find(y => y.id === a.id); titel = esc(b.name) + `<small>${esc(b.text)}</small>`; k = { gold: a.gold }; preis = `für ${zahl(a.gold)} Gold`; }
+    const ok = S.bezahlbar(s, k);
+    x += `<div class="item haendler"><span>${titel}<small>${preis}</small></span><button class="knopf klein" data-handel="${i}" ${a.fertig || !ok ? 'disabled' : ''}>${a.fertig ? 'Erledigt' : !ok ? 'Zu wenig' : a.typ === 'tausch' ? 'Tauschen' : 'Kaufen'}</button></div>`;
+  });
+  return x;
+}
+function festHtml() {
+  const C = D.CFG.feste;
+  let h = `<h3>Fest ausrufen</h3>`;
+  if (s.rang < C.ab) return h + `<p class="text">Feste gibt es ab dem ${esc(D.RAENGE[C.ab].name)}.</p>`;
+  const lauf = S.effekte(s).find(e => e.fest);
+  if (lauf) h += `<p class="text ok">Gerade: ${esc(festName(lauf.quelle))}, noch ${dauer(lauf.bis - s.uhr)}.</p>`;
+  else if (s.ereignis.festPause > s.uhr) h += `<p class="text">Das nächste Fest ist in ${dauer(s.ereignis.festPause - s.uhr)} möglich.</p>`;
+  else h += `<p class="text">Ein Fest hält ${dauer(C.dauer)}. Danach braucht das Rathaus ${tage(C.pause)} Pause.</p>`;
+  for (const f of C.arten) {
+    const fe = S.kannFest(s, f.id);
+    if ((f.ab || 0) > s.rang) { h += `<div class="item fest" style="opacity:.6"><span>${esc(f.name)}<small>${esc(f.text)} · ab ${esc(D.RAENGE[f.ab].name)}</small></span></div>`; continue; }
+    h += `<div class="item fest"><span>${esc(f.name)}<small>${esc(f.text)}</small><span class="kosten">${kostenHtml(S.festKosten(s, f.id))}</span></span><button class="knopf klein" data-fest="${f.id}" ${fe ? 'disabled' : ''}>Feiern</button></div>`;
+  }
+  return h;
+}
+function schutzHtml() {
+  if (s.rang < D.CFG.unglueck.ab) return '';
+  let h = `<h3>Schutz vor Unglücken</h3>`;
+  for (const a of D.CFG.unglueck.arten) {
+    const ab = (a.ab || 0) > s.rang, pr = Math.round(S.schutz(s, a.schutz) * 100);
+    h += `<div class="zeile"><span>${esc(a.name)} · ${esc(a.schutzName)}</span><div class="balken"><i class="${pr < 50 ? 'rot' : ''}" style="width:${ab ? 0 : pr}%"></i></div><span>${ab ? 'ab ' + esc(D.RAENGE[a.ab].name) : pr + ' %'}</span></div>`;
+  }
+  return h + `<p class="text">Je mehr Einwohner ein Schutzgebäude abdeckt, desto seltener trifft ein Unglück die Stadt.</p>`;
+}
 function leisteZeichnen() {
   const an = ui.reiter === 'info' ? 'karte' : ui.reiter;
   $('leiste').innerHTML = NAV.map(([id, n, i]) => `<button data-r="${id}" class="${an === id ? 'an' : ''}" aria-label="${n}"><i><svg viewBox="0 0 22 22">${i}</svg></i>${n}</button>`).join('');
@@ -242,7 +356,7 @@ function kostenHtml(k) {
   if (!teile.length) return '<span>kostenlos</span>';
   return teile.map(([r, v]) => { const hat = r === 'gold' ? s.gold : s.waren[r]; return `<span class="${hat < v ? 'fehlt' : ''}">${ico(r)}${zahl(v)}</span>`; }).join('');
 }
-function bild(b, lvl = 1, fw, bh, sh, ph) { const vb = b === 'burg' ? '-66 -84 132 96' : ph ? '-56 -92 112 100' : sh ? '-48 -84 96 90' : '-34 -46 68 56'; return `<svg viewBox="${vb}"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw, bh, sh, ph)}</g></svg>`; }
+function bild(b, lvl = 1, fw, bh, sh, ph) { const vb = b === 'burg' ? '-66 -84 132 96' : b === 'feuerwache' ? '-42 -84 84 92' : ph ? '-56 -92 112 100' : sh ? '-48 -84 96 90' : '-34 -46 68 56'; return `<svg viewBox="${vb}"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw, bh, sh, ph)}</g></svg>`; }
 
 function bauenHtml() {
   const pl = ui.platz ? S.platz(ui.platz) : null;
@@ -417,7 +531,9 @@ function infoHtml() {
   if (g.einwohner && p.lvl > 0) { const R0 = S.rang(s), nx = p.ph ? null : p.sh ? (R0.haus4 ? ['Patrizierhaus', g.einwohner5] : null) : p.bh ? (R0.haus3 ? ['Steinhaus', g.einwohner4] : null) : p.fw ? (R0.haus2 ? ['Bürgerhaus', g.einwohner3] : null) : ['Fachwerkhaus', g.einwohner2]; h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${nx ? `<span>als ${nx[0]} ${nx[1][p.lvl - 1]}</span>` : ''}</div>`; }
   if (g.versorgt && p.lvl > 0) h += `<div class="wert"><span>Versorgt</span><b>${g.versorgt[p.lvl - 1]}</b><span>Einwohner</span></div><div class="wert"><span>Ganze Stadt</span><b>${zahl(S.dienst(s, g.dienst))} / ${r.ew}</b><span>versorgt / Einwohner</span></div>`;
   if (g.platzLager) h += `<div class="wert"><span>Platz pro Ware</span><b>${zahl(g.platzLager[p.lvl - 1])}</b></div>`;
+  if (g.dienst === 'feuer' && p.lvl > 0) h += `<div class="wert"><span>Brandschutz</span><b>${Math.round(S.schutz(s, 'feuer') * 100)} %</b><span>ganze Stadt</span></div>`;
   h += '</div>';
+  if (p.b === 'rathaus') h += festHtml() + schutzHtml();
   if (g.wache && p.lvl > 0) h += `<p class="text">Jede Wache braucht ${komma(D.CFG.wache.waffen * 60)} Waffen pro Stunde. Mit Waffen ist sie fast dreimal so stark.</p>`;
   if (g.ein) h += `<p class="text">Braucht ${Object.entries(g.ein).map(([w, n]) => `${n} ${esc(warenName(w))}`).join(' und ')} für 1 ${esc(warenName(g.ware))}.</p>`;
   // Haus: Wachstum zur nächsten Hausstufe
@@ -489,6 +605,8 @@ function zuGebaeude(b) {
 $('teilInhalt').addEventListener('click', e => {
   const zu = e.target.closest('[data-zu]'); if (zu) { zuGebaeude(zu.dataset.zu); return; }
   const ko = e.target.closest('[data-kontor]'); if (ko) { const [w, k] = ko.dataset.kontor.split(':'); S.kontorSetzen(s, w, +k); blattZeichnen(); return; }
+  const hd = e.target.closest('[data-handel]'); if (hd) { const f = S.haendlerHandeln(s, +hd.dataset.handel); toast(f || 'Handel abgeschlossen'); allesNeu(); return; }
+  const fs = e.target.closest('[data-fest]'); if (fs) { const f = S.fest(s, fs.dataset.fest); toast(f || festName(fs.dataset.fest) + ' beginnt!'); allesNeu(); return; }
   const mk = e.target.closest('[data-markt]'); if (mk) { const [w, k] = mk.dataset.markt.split(':'); S.marktSetzen(s, w, +k); blattZeichnen(); return; }
   const a = e.target.closest('[data-a]'); if (!a) return;
   if (a.dataset.a === 'ausbau') { const f = S.ausbauen(s, ui.auswahl); toast(f || 'Ausbau gestartet'); }
@@ -499,7 +617,7 @@ $('teilInhalt').addEventListener('click', e => {
 });
 
 function blattZeichnen() {
-  const r = ui.reiter, blatt = ['bauen', 'krone', 'reich', 'gebiet'].includes(r), teil = ['lager', 'info'].includes(r);
+  const r = ui.reiter, blatt = ['bauen', 'krone', 'reich', 'gebiet'].includes(r), teil = ['lager', 'info', 'haendler'].includes(r);
   $('blatt').hidden = !blatt; $('teil').hidden = !teil;
   document.body.classList.toggle('geteilt', teil);
   if (blatt) {
@@ -510,9 +628,9 @@ function blattZeichnen() {
   }
   if (teil) {
     const p = s.plaetze[ui.auswahl];
-    $('teilTitel').textContent = r === 'lager' ? 'Lager' : (p.ph ? D.GEBAEUDE[p.b].name5 : p.sh ? D.GEBAEUDE[p.b].name4 : p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
+    $('teilTitel').textContent = r === 'lager' ? 'Lager' : r === 'haendler' ? 'Wanderhändler' : (p.ph ? D.GEBAEUDE[p.b].name5 : p.sh ? D.GEBAEUDE[p.b].name4 : p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
     const scroll = $('teilInhalt').scrollTop;
-    $('teilInhalt').innerHTML = r === 'lager' ? lagerHtml() : infoHtml();
+    $('teilInhalt').innerHTML = r === 'lager' ? lagerHtml() : r === 'haendler' ? haendlerHtml() : infoHtml();
     $('teilInhalt').scrollTop = scroll;
   }
 }
@@ -552,7 +670,7 @@ function aufstieg() {
   const R = S.rang(s), neu = Object.values(D.GEBAEUDE).filter(g => g.ab === s.rang).map(g => g.name);
   const land = Object.values(D.GEBIETE).filter(g => g.ab === s.rang && !g.gesperrt).map(g => g.name);
   schliessen();
-  dialog(`Dein ${alt} ist jetzt ein ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 5 ? `<p>Die Krone ist dein! Deine Burg thront über dem Land. Weitere Aufträge, Großbauten und Tochterstädte kommen mit späteren Updates.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p>` : ''}`);
+  dialog(`Dein ${alt} ist jetzt ein ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 5 ? `<p>Die Krone ist dein! Deine Burg thront über dem Land. Weitere Aufträge, Großbauten und Tochterstädte kommen mit späteren Updates.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p><p>Im Rathaus kannst du jetzt Feste ausrufen. Ab jetzt kann es auch brennen oder eine Missernte geben: Feuerwache und Brunnen schützen davor.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p><p>Ab jetzt spürst du die Jahreszeiten: Im Winter tragen die Felder weniger und die Häuser heizen mit Holz. Ab und zu kommt ein Wanderhändler an den Markt.</p>` : ''}`);
   lokalSpeichern();
 }
 
@@ -581,7 +699,8 @@ async function kontoSpeichern() {
   if (!konto || !kontoBereit) return;
   try { lokalSpeichern(); await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert }); kontoZuletzt = Date.now(); } catch (e) { }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); willkommen(z); allesNeu(); } });
+let verstecktSeit = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
 
 // ---------- Hauptschleife ----------
 let letzte = Date.now(), takt = 0;
@@ -602,6 +721,11 @@ function schleife() {
     dialog(neu.length > 1 ? 'Berichte von der Stadtmauer' : (neu[0].sieg ? 'Angriff abgewehrt!' : 'Überfall!'), neu.map(berichtZeile).join('') + (neu.some(b => b.schaden) ? '<p>Beschädigte Betriebe stehen still. Tippe sie an, um sie zu reparieren.</p>' : ''));
     lokalSpeichern();
   }
+  if (!document.hidden) {
+    const ev = S.ereignisTick(s, dt);
+    if (ev) ereignisZeigen(ev);
+    else if (takt % 4 === 0 && $('dialog').hidden && !ui.kampf) jahreszeitMelden();
+  }
   if (takt % 2 === 0) hudZeichnen();
   if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte') blattZeichnen(); }
   if (takt % 40 === 0) lokalSpeichern();
@@ -611,6 +735,7 @@ function schleife() {
 function starten(hot) {
   s = S.pruefen(hot && hot.s ? hot.s : lokalLaden(), Date.now());
   const z = S.aufholen(s, Date.now());
+  S.sitzungStart(s);
   allesNeu(); zentrieren(300, 470);
   if (!hot || !hot.s) willkommen(z);
   if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
@@ -619,6 +744,6 @@ function starten(hot) {
   kontoVerbinden();
   window.claude?.hot?.snapshot?.(() => ({ s }));
 }
-window.BW = { get s() { return s; }, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen };
+window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen };
 window.claude?.hot?.ready ? window.claude.hot.ready(starten) : starten(window.claude?.hot?.data ?? null);
 }

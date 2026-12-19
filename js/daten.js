@@ -2,8 +2,8 @@
 // Zeiten in Sekunden, Produktion und Verbrauch pro Minute.
 (function (root) {
 const CFG = {
-  version: 4,
-  offlineMaxStunden: 8,
+  version: 5,
+  offlineMaxStunden: 12,
   steuerProEinwohner: 0.6,          // Gold pro Minute bei 100 % Faktor
   steuerFaktor: [0.3, 0.9],         // Faktor = a + b * Zufriedenheit
   zufriedenheitTraegheit: 60,       // Sekunden, bis sich die Zufriedenheit angleicht
@@ -24,12 +24,36 @@ const CFG = {
   wache: { mitWaffen: 4, ohneWaffen: 1.5, waffen: 0.02 },
   buergerwehr: 10,                  // Grundverteidigung durch die Bürger
   // Überfälle ab Stadt: erster nach "erster" Sekunden, dann alle "abstand" (min, max) Sekunden, "vorwarnung" Countdown
-  ueberfall: { erster: 7200, abstand: [14400, 28800], vorwarnung: 900, raubAnteil: 0.6, raubMax: 0.5, goldAnteil: 0.3, schadenUnter: 0.5, reparatur: 0.25,
+  ueberfall: { erster: 7200, abstand: [28800, 57600], vorwarnung: 900, offlineMax: 1, raubAnteil: 0.6, raubMax: 0.5, goldAnteil: 0.3, schadenUnter: 0.5, reparatur: 0.25,
     arten: [
       { id: 'woelfe', name: 'Wölfe', faktor: 0.08, nur: ['fleisch'] },
       { id: 'raubritter', name: 'Raubritter', faktor: 0.2, ab: 2 },
       { id: 'soeldner', name: 'Söldnerbande', faktor: 0.32, ab: 6 },
       { id: 'heer', name: 'Fremdes Heer', faktor: 0.45, abRang: 4 }] },
+  // Jahreszeiten (ab "ab"): je eine Woche, das Spiel beginnt im Frühling. felder: Faktor für Feldbetriebe je Jahreszeit.
+  // Im Winter heizen die Häuser: Holz je Einwohner und Minute; fehlt es, sinkt die Zufriedenheit um bis zu "frieren".
+  jahreszeiten: { dauer: 7 * 86400, ab: 1, vorwarnung: 2 * 86400, namen: ['Frühling', 'Sommer', 'Herbst', 'Winter'],
+    felder: [1, 1.15, 1, 0.7], felderWaren: ['getreide', 'hopfen', 'wachs'], heizholz: 0.04, frieren: 0.1 },
+  // Ereignisse nur beim Spielen: frühestens "erstes" Sekunden nach dem Öffnen, danach mit "abstand" (min, max)
+  ereignisse: { erstes: 600, abstand: [600, 900], neueSitzung: 300 },
+  // Wanderhändler ab Dorf: bleibt "dauer" Sekunden, kommt frühestens nach "pause" wieder
+  haendler: { ab: 1, dauer: 3600, pause: 43200, tauschAnteil: 0.15, aufschlag: 1.25,
+    besonderes: [
+      { id: 'baumeister', name: 'Baumeister', text: 'Die nächste Baustelle ist doppelt so schnell fertig', steuerStunden: 1.5 },
+      { id: 'kornsaecke', name: 'Kornsäcke', text: 'Lager +20 % für 1 Tag', steuerStunden: 1, effekt: 'lager', dauer: 86400, wert: 0.2 },
+      { id: 'spielleute', name: 'Spielleute', text: '+10 % Zufriedenheit für 4 Stunden', steuerStunden: 1, effekt: 'zufrieden', dauer: 14400, wert: 0.1 }] },
+  // Unglücke ab Marktflecken: Schutz durch Dienstgebäude; mit der Schutz-Quote wird das Unglück abgewendet
+  unglueck: { ab: 2,
+    arten: [
+      { id: 'feuer', name: 'Feuer', schutz: 'feuer', schutzName: 'Feuerwache' },
+      { id: 'seuche', name: 'Seuche', ab: 3, schutz: 'heiler', schutzName: 'Heiler', effekt: 'seuche', dauer: 14400, wert: 0.8 },
+      { id: 'missernte', name: 'Missernte', schutz: 'wasser', schutzName: 'Brunnen', effekt: 'missernte', dauer: 14400, wert: 0.5 }] },
+  // Feste ab Marktflecken, im Rathaus ausgerufen. kosten: je Einwohner. Danach braucht das Rathaus "pause" Sekunden.
+  feste: { ab: 2, dauer: 14400, pause: 86400,
+    arten: [
+      { id: 'markttag', name: 'Markttag', text: '+20 % Steuern', effekt: 'steuer', wert: 0.2, kosten: { gold: 1.5, brot: 0.6, bier: 0.3 } },
+      { id: 'erntedank', name: 'Erntedank', text: '+15 % Zufriedenheit', effekt: 'zufrieden', wert: 0.15, kosten: { brot: 1, fleisch: 0.6, kerzen: 0.15 } },
+      { id: 'turnier', name: 'Turnier', text: '+30 % Verteidigung', effekt: 'verteidigung', wert: 0.3, ab: 3, kosten: { gold: 5, fleisch: 0.4, waffen: 0.15 } }] },
   // Unzufriedenheit eskaliert: unter "grenze" sammelt sich Unmut (Sekunden)
   unmut: { grenze: 0.4, erholung: 0.5, wegzugAb: 1800, wegzugVoll: 36000, wegzugMax: 0.3, streikAb: 7200, streikFaktor: 0.5 },
   start: {
@@ -170,6 +194,11 @@ const GEBAEUDE = {
     kosten: [{ gold: 150, holz: 80, stein: 80 }, { gold: 300, holz: 120, stein: 150 }, { gold: 600, bretter: 80, stein: 280 }, { gold: 1300, bretter: 160, stein: 500 }, { gold: 2800, bretter: 320, stein: 900 }],
     zeit: [120, 480, 1800, 5400, 14400] },
   // ---- ab Marktflecken ----
+  feuerwache: { name: 'Feuerwache', kat: 'dienste', platz: 'frei', dienst: 'feuer', ab: 2,
+    text: 'Löscht Brände in der ganzen Stadt. Je mehr Einwohner sie abdeckt, desto seltener brennt es.',
+    versorgt: [40, 90, 160, 280, 480],
+    kosten: [{ gold: 400, bretter: 120, stein: 120 }, { gold: 900, bretter: 200, stein: 250 }, { gold: 2000, bretter: 350, stein: 500 }, { gold: 5000, bretter: 600, stein: 900 }, { gold: 12000, bretter: 1000, stein: 1500 }],
+    zeit: [300, 1200, 3600, 10800, 21600] },
   hopfengarten: { name: 'Hopfengarten', kat: 'nahrung', platz: 'frei', ware: 'hopfen', prio: 5, ab: 2,
     text: 'Zieht Hopfen an hohen Stangen. Die Brauerei braut daraus mit Getreide Bier.',
     arbeiter: [1, 2, 3, 4, 5], prod: [3, 5, 8, 12, 17],
