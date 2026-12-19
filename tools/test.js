@@ -226,7 +226,7 @@ hz.rang = 4; for (let i = 0; i < 200; i++) { hz.ueberfall.kommt = null; hz.ueber
 ok(heer, 'fremdes Heer in der Residenzstadt');
 // Markt verkauft keinen Wein; Königsstadt erreichbar
 ok(D.WAREN.wein.kauf && D.WAREN.salz.kauf, 'Wein und Salz sind Kaufwaren');
-const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) === null && kg.rang === 5 && S.auftrag(kg).length === 0, 'Aufstieg zum König');
+const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) === null && kg.rang === 5 && S.auftrag(kg).length === 5, 'Aufstieg zum König mit Auftrag zum Kaiser');
 S.vorspulen(kg, 60, 10); ok(S.kannAufsteigen(kg), 'nach dem König kein weiterer Rang');
 // Stadt-Spielstand ohne Kontor lädt
 const v4 = JSON.parse(JSON.stringify(rz)); delete v4.kontor; S.pruefen(v4, 0); ok(v4.kontor && typeof v4.kontor === 'object', 'Stadt-Spielstand lädt');
@@ -320,5 +320,61 @@ ab.plaetze.f4.bau = null; ab.plaetze.f4.kaputt = true; ok(S.kannAbreissen(ab, 'f
 ab.plaetze.tor = { b: 'stadtmauer', lvl: 1, bau: null }; ok(S.kannAbreissen(ab, 'tor'), 'Stadtmauer nicht abreißbar');
 ab.waren.holz = S.lagerPlatz(ab) - 1; ab.plaetze.f5 = { b: 'holzfaeller', lvl: 3, bau: null, pause: false }; S.abreissen(ab, 'f5');
 ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
+// ---------- Reich ----------
+{
+  const r = S.neu(0); r.rang = 4; r.gold = 1e6; for (const w in r.waren) r.waren[w] = 3000;
+  ok(S.kannGruenden(r, 'fischerdorf') === 'Ab Rang Königsstadt', 'Reich erst als König');
+  r.rang = 5;
+  ok(S.kannGruenden(r, 'weinort').startsWith('Erst Fischerdorf'), 'Weinort erst nach dem Fischerdorf');
+  ok(!S.fischAktiv(r) && !('fisch' in S.wuensche(r)), 'Fisch ist erst mit dem Fischerdorf ein Wunsch');
+  const g0 = r.gold; ok(S.gruenden(r, 'fischerdorf') === null && r.gold === g0 - D.POSTEN.fischerdorf.kosten.gold, 'Fischerdorf gründen kostet Gold');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'k1', 'fischer') === 'Wird gerade gegründet', 'während der Gründung nichts bauen');
+  S.vorspulen(r, D.POSTEN.fischerdorf.zeit + 5, 10);
+  const o = S.posten(r, 'fischerdorf');
+  ok(!o.gruendung && o.plaetze.v.b === 'vogtei' && o.karren === 1, 'Gründung fertig: Vogtei und 1 Karren');
+  ok(S.fischAktiv(r) && Math.abs(Object.values(S.wuensche(r)).reduce((a, b) => a + b, 0) - 1) < 1e-9, 'Wünsche mit Fisch zusammen 1');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'k1', 'jaeger') === 'Gibt es hier nicht', 'Jäger nicht im Außenposten');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'a1', 'fischer') === 'Platz ist belegt', 'Platz der Kate belegt');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'a2', 'fischer') === 'Passt nicht auf diesen Platz', 'Fischer nur an der Küste');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'k4', 'fischer') === 'Ab Stufe 2', 'Platz k4 erst ab Stufe 2');
+  const b0 = r.waren.bretter; ok(S.postenBauen(r, 'fischerdorf', 'k1', 'fischer') === null && r.waren.bretter === b0 - 150, 'Fischer bauen, Bretter aus der Hauptstadt');
+  ok(S.bauen(r, 'f1', 'fischer') !== null, 'Fischer nicht in der Hauptstadt');
+  S.postenBauen(r, 'fischerdorf', 'a2', 'brunnen'); S.vorspulen(r, 700, 10);
+  ok(o.plaetze.k1.lvl === 1, 'Fischer fertig');
+  ok(S.kannPostenAusbauen(r, 'fischerdorf', 'k1') === 'Erst Fischerdorf auf Stufe 2', 'Ausbau nur bis zur Stufe des Postens');
+  // Handel: Fisch in die Hauptstadt, Brot und Werkzeug ins Dorf
+  r.waren.fisch = 0; o.waren.fisch = 0; o.waren.brot = 0; o.waren.werkzeug = 0;
+  S.vorspulen(r, 600, 10);
+  ok(o.waren.brot > 0 && o.waren.werkzeug > 0, 'Karren bringen Brot und Werkzeug');
+  ok(o.waren.brot <= S.postenLager(o) * 0.5 + 1, 'Brot nur bis halb voll (Vorgabe)');
+  ok(o.gesamt.geliefert > 0 && r.gesamt.geliefert === o.gesamt.geliefert, 'Fisch kommt in der Hauptstadt an');
+  // Karren begrenzen: 1 Karren schafft last/(2*fahrt) je Minute
+  o.waren.fisch = 300; const f0 = o.gesamt.geliefert; S.vorspulen(r, 60, 10);
+  const rate = D.CFG.reich.last / (2 * D.POSTEN.fischerdorf.fahrt / 60);
+  ok(Math.abs(o.gesamt.geliefert - f0 - rate) < 0.01, 'Karren schaffen ' + rate + ' Fisch je Minute: ' + (o.gesamt.geliefert - f0).toFixed(2));
+  const k0 = S.karrenKosten(r); ok(S.karrenKaufen(r, 'fischerdorf') === null && o.karren === 2 && S.karrenKosten(r).gold > k0.gold, 'Karren kaufen, der nächste kostet mehr');
+  const f1 = o.gesamt.geliefert; S.vorspulen(r, 60, 10); ok(Math.abs(o.gesamt.geliefert - f1 - 2 * rate) < 0.01, '2 Karren schaffen doppelt so viel');
+  S.handelSetzen(r, 'fischerdorf', 'fisch', 0); const f2 = o.gesamt.geliefert; S.vorspulen(r, 120, 10); ok(o.gesamt.geliefert === f2, 'Handel auf Nie: nichts wird geschickt');
+  S.handelSetzen(r, 'fischerdorf', 'fisch', 1); o.waren.fisch = 100; S.vorspulen(r, 60, 10); ok(o.waren.fisch >= 100 && o.gesamt.geliefert === f2, 'Über ½: unter halb bleibt alles im Dorf');
+  S.handelSetzen(r, 'fischerdorf', 'fisch', 2);
+  // Ohne Werkzeug arbeiten die Betriebe langsamer
+  S.handelSetzen(r, 'fischerdorf', 'werkzeug', 0); o.waren.werkzeug = 0; S.vorspulen(r, 30, 10);
+  ok(o.zuletzt.zustand.k1 === 'mangel:werkzeug', 'ohne Werkzeug: Mangel beim Fischer');
+  S.handelSetzen(r, 'fischerdorf', 'werkzeug', 1);
+  // Auftrag und Stufe
+  o.gesamt.geliefert = 5500; o.plaetze.a3 = { b: 'kate', lvl: 4, bau: null, pause: false }; S.vorspulen(r, 10, 10);
+  ok(o.auftragFertig && S.postenAufsteigen(r, 'fischerdorf') === null && o.stufe === 2, 'Fischerdorf steigt auf Stufe 2');
+  ok(S.kannPostenBauen(r, 'fischerdorf', 'k4', 'fischer') === null, 'neuer Platz ab Stufe 2');
+  for (const w in r.waren) r.waren[w] = 3000; ok(S.gruenden(r, 'weinort') === null, 'Weinort nach Fischerdorf Stufe 2');
+  // Adelshof mit Fisch, Auftrag zum Kaiser
+  const h = { b: 'huette', lvl: 5, fw: true, bh: true, sh: true, ph: true, ah: true }; ok(S.hausEinwohner(h) === 100 && S.istAdelshof(h), 'Adelshof 100 Bewohner');
+  ok(S.auftrag(r).map(z => z.id).join() === 'postenStufe5,adelshof,einwohner,zufrieden,gesamt.geliefert', 'Auftrag zum Kaiser');
+  // Speichern und Laden
+  const kopie = S.pruefen(JSON.parse(JSON.stringify(r)), 0); ok(S.posten(kopie, 'fischerdorf').stufe === 2 && S.posten(kopie, 'weinort').gruendung, 'Reich bleibt beim Laden erhalten');
+  const alt2 = S.pruefen({ gold: 5, waren: {}, plaetze: {}, gesamt: {} }, 0); ok(alt2.reich && alt2.reich.karrenGekauft === 0, 'alter Spielstand bekommt ein leeres Reich');
+  // Abreißen im Außenposten erstattet in die Hauptstadt
+  const br = r.waren.bretter; ok(S.postenAbreissen(r, 'fischerdorf', 'k1') === null && r.waren.bretter >= br && !o.plaetze.k1, 'Abriss im Dorf');
+  ok(S.kannPostenAbreissen(r, 'fischerdorf', 'v') === 'Kann nicht abgerissen werden', 'Vogtei bleibt');
+}
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

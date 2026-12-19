@@ -139,7 +139,8 @@ const G = {
   },
   // ---------- ab Dorf ----------
   // Holzhütte, (fw) Fachwerkhaus oder (bh) Bürgerhaus
-  huette(l, fw, bh, sh, ph) {
+  huette(l, fw, bh, sh, ph, ah) {
+    if (ah) return G.adelshof(l);
     if (ph) return G.patrizierhaus(l);
     if (sh) return G.steinhaus(l);
     if (bh) return G.buergerhaus(l);
@@ -585,9 +586,72 @@ const G = {
     if (l >= 3) s += `<rect x="-14" y="-30" width="28" height="30" fill="${F.stein}"/>` + zinnen(-15, 15, -30) + `<path d="M-8,0v-13a8,8 0 0 1 16,0v13z" fill="${F.balken}"/><path d="M-8,-6H8M-4,0V-18M0,0V-20M4,0V-18" stroke-width=".8"/>` + (l >= 6 ? fahne(0, -34, 12, '#3b6fb6') : '');
     else if (l >= 2) s += `<path d="M-14,0v-12h28v12" fill="none" stroke-width="1"/>`;
     return `<g transform="scale(.78)">${s}</g>`;
-  }
+  },
 
 
+  // ---------- Reich ----------
+  // Adelshof: Patrizierhaus mit rundem Eckturm und Wappen
+  adelshof(l) {
+    const w = [40, 42, 46, 48, 52][l - 1], u = [28, 30, 32, 34, 36][l - 1], o = [18, 20, 22, 24, 26][l - 1], L = -w / 2, R = w / 2;
+    let s = schatten(w + 8);
+    if (l >= 2) s += zaun(L - 28, 13, L - 4, 16, 5) + `<circle cx="${L - 20}" cy="5" r="5" fill="${F.blatt2}" stroke-width="1"/><circle cx="${L - 10}" cy="7" r="4" fill="${F.blatt}" stroke-width="1"/>`;
+    s += haus(0, 0, w, u, 24, F.stein, F.steinS, F.schiefer, F.schieferS, 2);
+    s += haus(0, -u, w, o, 24, F.creme, F.cremeS, F.schiefer, F.schieferS, 16 + l);
+    s += `<path d="M${L},${-u}H${R}" stroke-width="2"/><path d="M${L},${-u - o / 2}H${R}M${-w / 4},${-u - o}V${-u}M${w / 4},${-u - o}V${-u}" stroke="${F.balken}" stroke-width="1.6"/>`;
+    [-w / 3, -w / 9, w / 9].forEach(x => s += `<rect x="${x - 2.5}" y="${-u + 6}" width="5" height="8" rx="2.5" fill="${F.fenster}"/>`);
+    s += `<rect x="${R - 13}" y="-13" width="9" height="13" rx="4.5" fill="${F.balken}"/><path d="M${R - 15},-13h13" stroke-width="1.4"/>`;
+    // Eckturm
+    const th = 44 + l * 4, tx = L - 2;
+    s += `<rect x="${tx - 8}" y="${-th}" width="16" height="${th}" fill="${F.stein}"/><path d="M${tx - 8},${-th * .55}h16" stroke-width="1"/><rect x="${tx - 2}" y="${-th + 10}" width="4" height="7" rx="2" fill="${F.fenster}"/>`;
+    s += `<path d="M${tx - 11},${-th}L${tx},${-th - 20}L${tx + 11},${-th}Z" fill="${F.schiefer}"/>` + fahne(tx, -th - 20, 12, '#3f5fa8');
+    // Wappen über der Tür
+    s += `<path d="M-6,${-u + 18}h12v5c0,4 -3,6 -6,7c-3,-1 -6,-3 -6,-7z" fill="#3f5fa8"/><path d="M0,${-u + 19}v10" stroke="#ffcf3f" stroke-width="1.6"/>`;
+    if (l >= 3) s += `<path d="M${L - 3},${-u}h${w + 6}" stroke="${F.balken}" stroke-width="2.5"/>` + [L + 6, R - 6].map(x => `<circle cx="${x}" cy="${-u + 4}" r="2.5" fill="#e57a8a" stroke-width=".8"/>`).join('');
+    if (l >= 4) s += `<rect x="${R + 6}" y="-14" width="5" height="14" fill="${F.steinS}"/><circle cx="${R + 8.5}" cy="-17" r="4" fill="${F.blatt}" stroke-width="1"/>`;
+    s += `<rect x="${w / 6}" y="${-u - o - 24 - l}" width="5" height="11" fill="${F.steinS}"/>` + rauch(w / 6 + 3, -u - o - 28 - l);
+    if (l >= 5) s += fahne(R - 4, -u - o - 6, 12, '#3f5fa8');
+    return s;
+  },
+  vogtei() {
+    return schatten(28) + haus(0, 0, 30, 22, 20, F.creme, F.cremeS, F.holzS, F.balken, 14) +
+      `<path d="M-15,-11H15M-15,-22L-8,-11M15,-22L8,-11" stroke="${F.balken}" stroke-width="1.6"/>` + tuer(0, 0, 8, 11, true) +
+      fenster(-9, -16) + fenster(9, -16) + fahne(0, -36, 16) + `<rect x="-22" y="-1" width="44" height="3" fill="${F.steinH}" stroke-width="1"/>` + stapel(20, 12, 3);
+  },
+  kate(l) { return G.huetteHolz(l); },
+  fischer(l) {
+    let s = schatten(24);
+    const gestell = x => `<path d="M${x - 10},0V-16M${x},0V-16M${x - 11},-15H${x + 1}" stroke="${F.balken}" stroke-width="1.6"/><path d="M${x - 8},-14v6M${x - 5},-14v7M${x - 2},-14v6" stroke="#8a7a60" stroke-width="1"/><path d="M${x - 9},-8c1,-2 2,-2 3,0c-1,2 -2,2 -3,0zM${x - 3.5},-7c1,-2 2,-2 3,0c-1,2 -2,2 -3,0z" fill="#8ccdf0" stroke-width=".8"/>`;
+    if (l >= 5) s += `<path d="M14,22h40v-4h-40z" fill="${F.holz}"/><path d="M18,22v6M30,22v6M42,22v6M52,22v6" stroke-width="1.6"/><g transform="translate(40,16)"><path d="M-10,0h20l-4,5h-12z" fill="${F.holz}"/><path d="M0,0V-20" stroke-width="1.4"/><path d="M1,-19L10,-4H1z" fill="#fbf7ee"/></g>`;
+    if (l >= 4) s += haus(24, -4, 16, 12, 10, F.holzS, F.balken, F.holzS, F.balken, 8) + `<rect x="27" y="-26" width="4" height="10" fill="${F.steinS}"/>` + rauch(29, -30);
+    s += haus(0, 0, l >= 3 ? 24 : 20, l >= 3 ? 14 : 12, 16, F.holz, F.holzS, F.stroh, F.strohS, 9) + tuer(-3, 0) + fenster(6, -7);
+    s += gestell(-14);
+    if (l >= 3) s += gestell(-28) + fass(14, 12) + fass(22, 13);
+    if (l >= 2) s += `<g transform="translate(-6,18)"><path d="M-12,0h24l-4,5h-16z" fill="${F.holz}"/><path d="M-4,-1l10,-6" stroke-width="1.4"/></g>`;
+    return s;
+  },
+  winzer(l) {
+    let s = schatten(28);
+    const reihe = (y, n, x0) => { let r = `<path d="M${x0},${y}h${n * 9}" stroke-width="1"/>`; for (let i = 0; i < n; i++) r += `<path d="M${x0 + i * 9 + 4},${y}v-10" stroke="${F.balken}" stroke-width="1.4"/><circle cx="${x0 + i * 9 + 4}" cy="${y - 10}" r="4" fill="${F.blatt2}" stroke-width="1"/><circle cx="${x0 + i * 9 + 6}" cy="${y - 6}" r="1.8" fill="#7d3f8e" stroke="none"/>`; return r; };
+    const n = [3, 4, 4, 5, 5][l - 1];
+    s += reihe(-18, n, -34) + reihe(-6, n, -38);
+    if (l >= 3) s += reihe(6, n, -42);
+    if (l === 1) s += `<path d="M16,8v-12h14v12z" fill="${F.holz}"/><path d="M14,-4l9,-7 9,7z" fill="${F.holzS}"/>` + fass(36, 12);
+    if (l >= 2) s += haus(22, 2, 20, l >= 4 ? 16 : 13, 14, l >= 4 ? F.stein : F.creme, l >= 4 ? F.steinS : F.cremeS, F.ziegel, F.ziegelS, 9) + tuer(19, 2, 6, 9, true) + fenster(26, -7);
+    if (l >= 3) s += fass(34, 14) + fass(40, 16) + `<path d="M8,16c0,-5 8,-5 8,0z" fill="${F.holz}"/><circle cx="11" cy="11" r="1.6" fill="#7d3f8e" stroke="none"/><circle cx="13" cy="12" r="1.6" fill="#7d3f8e" stroke="none"/>`;
+    if (l >= 5) s += fahne(22, -24, 14, '#8e3b52') + reihe(18, 4, -30);
+    return s;
+  },
+  salzsieder(l) {
+    let s = schatten(28);
+    // Gradierwerk: Wand aus Reisig, über die die Sole rieselt
+    if (l >= 3) { const gw = l >= 5 ? 44 : 34; s += `<rect x="${-gw / 2 - 18}" y="-30" width="${gw}" height="24" fill="#8a7a60"/><path d="M${-gw / 2 - 18},-30h${gw}M${-gw / 2 - 18},-6h${gw}" stroke-width="1.6"/>` + Array.from({ length: Math.floor(gw / 6) }, (_, i) => `<path d="M${-gw / 2 - 15 + i * 6},-28v20" stroke="#6b5a40" stroke-width="1"/>`).join('') + `<path d="M${-gw / 2 - 18},-6v8M${gw / 2 - 18},-6v8" stroke-width="1.6"/>`; }
+    s += haus(10, 4, l >= 4 ? 26 : 22, l >= 4 ? 16 : 13, 16, l >= 4 ? F.stein : F.holz, l >= 4 ? F.steinS : F.holzS, F.holzS, F.balken, 9) + tuer(7, 4);
+    s += `<rect x="16" y="${l >= 4 ? -30 : -26}" width="5" height="10" fill="${F.steinS}"/>` + `<g stroke="none" fill="#ffffffcc" class="rauch"><circle cx="18" cy="${l >= 4 ? -34 : -30}" r="4"/><circle cx="22" cy="${l >= 4 ? -41 : -37}" r="5"/><circle cx="19" cy="${l >= 4 ? -49 : -45}" r="6"/></g>`;
+    s += `<ellipse cx="-16" cy="12" rx="11" ry="4" fill="#d8e8ef"/><path d="M-27,12a11,4 0 0 0 22,0" fill="none" stroke-width="1.4"/>`;
+    if (l >= 2) s += `<path d="M28,14c-3,0 -4,-7 0,-8h6c4,1 3,8 0,8z" fill="#f4f1ea"/><path d="M27,7h8" stroke-width="1"/>`;
+    if (l >= 5) s += `<path d="M38,15c-3,0 -4,-7 0,-8h6c4,1 3,8 0,8z" fill="#f4f1ea"/>` + fahne(10, -26, 12, '#5c6f8f');
+    return s;
+  },
 };
 
 // Gerüst über einer Baustelle mit Fortschritt
@@ -699,6 +763,106 @@ function gebietSchild(name, art, f) {
   return s;
 }
 
-const GRAFIK = { F, G, saison, haendlerKarren, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
+// ---------- Außenposten: kleine eigene Karte (Welt 0..400 x 0..760) ----------
+function wellen(x0, y0, w, h, n, r = 3) {
+  let s = '';
+  for (let i = 0; i < n; i++) { r = (r * 9301 + 49297) % 233280; const x = x0 + r / 233280 * w; r = (r * 9301 + 49297) % 233280; const y = y0 + r / 233280 * h; s += `<path d="M${x.toFixed(0)},${y.toFixed(0)}q4,-3 8,0q4,3 8,0" fill="none" stroke="${F.wasser2}" stroke-width="1.6"/>`; }
+  return s;
+}
+function berg(x, y, k = 1) { return `<path d="M${x - 40 * k},${y}L${x - 4 * k},${y - 62 * k}L${x + 8 * k},${y - 50 * k}L${x + 40 * k},${y}Z" fill="${F.hang}" stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"/><path d="M${x - 15 * k},${y - 38 * k}L${x - 4 * k},${y - 62 * k}L${x + 8 * k},${y - 50 * k}L${x + 2 * k},${y - 40 * k}L${x - 6 * k},${y - 44 * k}Z" fill="#ffffff" stroke="${F.st}" stroke-width="1.2" stroke-linejoin="round"/>`; }
+// art: kueste, reben, berg. Gibt Untergrund und Deko-Teile [y, svg] zurück.
+function postenLandschaft(art, plaetze, saisonIdx) {
+  let s = `<rect x="-400" y="-300" width="1200" height="1400" fill="${F.gras2}"/><ellipse cx="200" cy="420" rx="250" ry="300" fill="${F.gras}"/><ellipse cx="200" cy="440" rx="150" ry="170" fill="${F.gras3}" opacity=".4"/>`;
+  const d = [], frei = (x, y, r = 40) => plaetze.every(p => Math.hypot(p.x - x, (p.y - y) * 1.3) > r);
+  let wege = '';
+  if (art === 'kueste') {
+    s += `<path d="M-400,575C-100,560 80,600 200,585S420,560 800,580V1100H-400Z" fill="#f1dca0"/><path d="M-400,612C-100,600 80,640 200,622S420,598 800,612V1100H-400Z" fill="${F.wasser}"/>` + wellen(-200, 640, 800, 240, 40);
+    s += `<g stroke="${F.st}" stroke-width="1.6"><path d="M186,600h28v70h-28z" fill="${F.holz}"/><path d="M188,620h24M188,640h24M188,660h24" stroke-width="1"/></g>`;
+    wege = `M200,330C200,420 205,500 200,600M200,330C150,360 120,400 110,420M200,330C250,360 280,400 290,420M200,330C170,300 140,300 120,300M200,330C230,300 260,300 285,300M200,330V215`;
+    [[20, 120], [60, 80], [110, 40], [340, 70], [380, 120], [30, 300], [370, 330], [15, 420], [385, 430], [260, 60], [150, 90]].forEach(([x, y], i) => { if (frei(x, y)) d.push([y, tanne(x, y, 1.2 + (i % 3) * .12)]); });
+    [[60, 380], [350, 250], [150, 150]].forEach(([x, y]) => { if (frei(x, y)) d.push([y, baum(x, y, 1)]); });
+    d.push([680, `<g transform="translate(110,700) scale(1.5)" stroke="${F.st}" stroke-width="1.4"><path d="M-14,0h28l-5,6h-18z" fill="${F.holz}"/><path d="M0,0V-22"/><path d="M1,-21L12,-4H1z" fill="#fbf7ee"/></g>`]);
+    d.push([720, `<g transform="translate(300,730) scale(1.4)" stroke="${F.st}" stroke-width="1.4"><path d="M-14,0h28l-5,6h-18z" fill="${F.holz}"/></g>`]);
+  } else if (art === 'reben') {
+    s += `<path d="M-400,390C-100,330 0,120 200,110S500,320 800,380V-300H-400Z" fill="${F.huegel}"/><path d="M-60,360C40,240 100,160 200,150S360,240 460,360Z" fill="${F.huegel2}"/>`;
+    for (let y = 175; y < 370; y += 22) s += `<path d="M${-40 + (370 - y) * .5},${y}H${440 - (370 - y) * .5}" stroke="${F.gruenS}" stroke-width="2" stroke-dasharray="2 5" opacity=".7"/>`;
+    s += `<path d="M-400,720C-100,700 100,740 200,725S500,700 800,720" fill="none" stroke="${F.wasser}" stroke-width="34"/><path d="M-400,720C-100,700 100,740 200,725S500,700 800,720" fill="none" stroke="${F.wasser2}" stroke-width="8" opacity=".5"/>`;
+    wege = `M200,450C200,520 200,600 200,690M200,450C160,460 130,465 110,470M200,450C240,460 270,465 290,470M200,450C180,500 160,550 150,580M200,450C220,500 250,550 260,585M200,450C190,380 200,330 210,300`;
+    [[20, 520], [380, 520], [30, 650], [370, 670], [350, 420], [50, 420], [120, 690], [290, 690]].forEach(([x, y], i) => { if (frei(x, y)) d.push([y, baum(x, y, 1 + (i % 2) * .2)]); });
+    [[-10, 300], [410, 300], [360, 150], [40, 150]].forEach(([x, y]) => { if (frei(x, y)) d.push([y, tanne(x, y, 1.3)]); });
+  } else {
+    s += `<path d="M-400,300C-100,280 0,240 200,250S500,270 800,290V-300H-400Z" fill="${F.hang}"/><path d="M-60,280C40,230 100,200 200,195S360,220 460,280Z" fill="${F.hang2}"/>`;
+    s += `<ellipse cx="200" cy="395" rx="60" ry="16" fill="#d8e8ef" stroke="${F.st}" stroke-width="1.6"/><ellipse cx="200" cy="393" rx="40" ry="9" fill="#eef6f9"/>`;
+    wege = `M200,470C200,430 200,410 200,400M200,470C160,475 130,478 110,480M200,470C240,475 270,478 290,480M200,470C180,520 160,560 140,590M200,470C220,520 240,560 260,595M200,400C170,380 130,365 100,350M200,400C240,380 270,370 300,355M200,400V250`;
+    [[40, 110], [130, 80], [270, 70], [360, 110], [10, 200], [390, 210]].forEach(([x, y], i) => { if (frei(x, y, 55)) d.push([y, berg(x, y, .9 + (i % 3) * .15)]); });
+    [[20, 420], [380, 430], [40, 680], [370, 690], [130, 690], [280, 690]].forEach(([x, y], i) => { if (frei(x, y)) d.push([y, tanne(x, y, 1.2 + (i % 3) * .12)]); });
+    [[60, 300], [340, 290]].forEach(([x, y]) => { if (frei(x, y)) d.push([y, fels(x, y, 1.4)]); });
+  }
+  s += `<path d="${wege}" fill="none" stroke="${F.weg}" stroke-width="9" stroke-linecap="round"/>`;
+  s += saisonTupferIn(saisonIdx, -100, 600, 150, 650);
+  return { grund: s, deko: d };
+}
+function saisonTupferIn(i, x0, w, y0, h) {
+  if (!(i >= 0)) return '';
+  let s = '<g stroke="none">', r = 29;
+  const n = [90, 30, 50, 60][i];
+  for (let k = 0; k < n; k++) {
+    r = (r * 9301 + 49297) % 233280; const x = x0 + r / 233280 * w; r = (r * 9301 + 49297) % 233280; const y = y0 + r / 233280 * h;
+    if (i === 0) s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="2.6" fill="${['#ffffff', '#ffe066', '#f4b6cc', '#c98bd6'][k % 4]}"/>`;
+    else if (i === 1) s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="2.2" fill="${['#ffe066', '#ffffff'][k % 2]}"/>`;
+    else if (i === 2) s += `<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="5" ry="2.6" transform="rotate(${(k * 47) % 180} ${x.toFixed(0)} ${y.toFixed(0)})" fill="${['#d9822b', '#e9a83a', '#b8562a'][k % 3]}" stroke="${F.st}" stroke-width=".8"/>`;
+    else s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="4" fill="#ffffff"/>`;
+  }
+  return s + '</g>';
+}
+
+// ---------- Reichskarte auf Pergament (400 x 600) ----------
+const REICH_ORTE = { haupt: { x: 200, y: 290 }, fischerdorf: { x: 115, y: 460 }, weinort: { x: 320, y: 345 }, bergstadt: { x: 335, y: 140 } };
+// Wege als Kurven von der Hauptstadt (Kontrollpunkt c)
+const REICH_WEGE = { fischerdorf: { x: 150, y: 370 }, weinort: { x: 270, y: 300 }, bergstadt: { x: 300, y: 230 } };
+function reichPunkt(id, f) {
+  const a = REICH_ORTE.haupt, b = REICH_ORTE[id], c = REICH_WEGE[id], u = 1 - f;
+  return { x: u * u * a.x + 2 * u * f * c.x + f * f * b.x, y: u * u * a.y + 2 * u * f * c.y + f * f * b.y, dx: 2 * u * (c.x - a.x) + 2 * f * (b.x - c.x) };
+}
+function ochsenKarren(plane = F.creme) {
+  return haendlerKarren().replace('#7d4f9e', plane).replace(/stroke="#ffcf3f" stroke-width="3"/, `stroke="${F.cremeS}" stroke-width="2"`);
+}
+// staedte: [{ id, name, farbe, zustand: 'haupt'|'offen'|'bau'|'bereit'|'zu', f, hier }], karren: [{ id, f, text }]
+function reichKarte(staedte, karren) {
+  let s = `<rect x="-600" y="-600" width="1600" height="1800" fill="#e8d3a2"/><rect x="0" y="0" width="400" height="600" rx="12" fill="#f3e3bb"/><rect x="6" y="6" width="388" height="588" rx="10" fill="none" stroke="#c9a96a" stroke-width="3"/>`;
+  s += `<path d="M0,430C70,410 110,470 160,520S230,600 260,600H12Q0,600 0,588Z" fill="#9fd0ea"/><path d="M30,470q6,-4 12,0q6,4 12,0M80,520q6,-4 12,0q6,4 12,0M40,550q6,-4 12,0q6,4 12,0" fill="none" stroke="#fff" stroke-width="2"/>`;
+  s += `<path d="M250,6C240,80 280,140 250,220S200,330 190,430C185,480 200,540 215,600" fill="none" stroke="#9fd0ea" stroke-width="10"/>`;
+  [[300, 95], [362, 88], [318, 120], [360, 170], [280, 150]].forEach(([x, y]) => s += `<path d="M${x - 18},${y}L${x},${y - 28}L${x + 18},${y}Z" fill="#c9bfa5" stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"/><path d="M${x - 6},${y - 19}L${x},${y - 28}L${x + 6},${y - 19}Z" fill="#fff"/>`);
+  [[60, 120], [80, 145], [45, 165], [100, 110], [70, 195], [130, 180], [340, 440], [362, 470], [318, 478], [60, 300], [40, 330]].forEach(([x, y]) => s += `<circle cx="${x}" cy="${y}" r="10" fill="#9cc47a" stroke="${F.st}" stroke-width="1.4"/>`);
+  [[292, 372], [314, 386], [338, 380]].forEach(([x, y]) => s += `<path d="M${x - 12},${y}q12,-18 24,0z" fill="#b8a0c8" stroke="${F.st}" stroke-width="1.4"/>`);
+  for (const st of staedte) if (st.id !== 'haupt') {
+    const a = REICH_ORTE.haupt, b = REICH_ORTE[st.id], c = REICH_WEGE[st.id];
+    s += `<path d="M${a.x},${a.y}Q${c.x},${c.y} ${b.x},${b.y}" fill="none" stroke="#a5703f" stroke-width="3" stroke-dasharray="7 6" ${st.zustand === 'zu' ? 'opacity=".35"' : ''}/>`;
+  }
+  let schilder = '';
+  for (const k of karren) {
+    const p = reichPunkt(k.id, k.f), spiegel = p.dx < 0 ? -1 : 1;
+    s += `<g transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})" stroke="${F.st}"><g transform="scale(${(spiegel * .5).toFixed(2)},.5)" stroke-width="2.6">${ochsenKarren()}</g>`;
+    if (k.text) { const w = k.text.length * 6.4 + 14; schilder += `<g transform="translate(${p.x.toFixed(1)},${(p.y - 26).toFixed(1)})" stroke="${F.st}"><rect x="${-w / 2}" y="-10" width="${w}" height="19" rx="9.5" fill="#fff" stroke-width="1.4"/><text y="4" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="11.5" fill="${F.st}" stroke="none">${k.text}</text></g>`; }
+    s += `</g>`;
+  }
+  s += schilder;
+  for (const st of staedte) {
+    const o = REICH_ORTE[st.id], gross = st.id === 'haupt', r = gross ? 21 : 16, zu = st.zustand === 'zu';
+    s += `<g class="platz" data-stadt="${st.id}" transform="translate(${o.x},${o.y})" ${zu ? 'opacity=".6"' : ''}>`;
+    s += `<circle r="44" fill="transparent"/>`;
+    if (st.hier) s += `<circle r="${r + 7}" fill="#ffcf3f66" stroke="#b8432c" stroke-width="2.2" stroke-dasharray="5 4"/>`;
+    s += `<circle r="${r}" fill="${st.farbe}" stroke="${F.st}" stroke-width="2.2"/>`;
+    s += gross ? `<path d="M-10,7v-11h4v-4h4v4h4v-4h4v4h4v11z" fill="#fff" stroke="${F.st}" stroke-width="1.5"/>` : `<path d="M-7,6v-7l7,-6 7,6v7z" fill="#fff" stroke="${F.st}" stroke-width="1.5"/>`;
+    if (zu || st.zustand === 'bereit') s += `<g transform="translate(13,-13) scale(.9)" stroke="${F.st}" stroke-width="1.3">${zu ? `<path d="M-4,0v-3a4,4 0 0 1 8,0v3M-6,0h12v8h-12z" fill="#e9dcbc"/>` : `<circle r="7" fill="#ffcf3f"/><path d="M0,-4v8M-4,0h8" stroke-width="2"/>`}</g>`;
+    if (st.zustand === 'bau') s += `<rect x="-20" y="${r + 4}" width="40" height="6" rx="3" fill="#00000055"/><rect x="-20" y="${r + 4}" width="${(40 * Math.max(0, Math.min(1, st.f || 0))).toFixed(1)}" height="6" rx="3" fill="#ffcf3f"/>`;
+    s += `<text y="${r + (st.zustand === 'bau' ? 26 : 18)}" text-anchor="middle" font-family="'Lilita One',sans-serif" font-size="${gross ? 17 : 15}" fill="${F.st}" stroke="#f3e3bb" stroke-width="4" paint-order="stroke">${st.name}</text>`;
+    s += `</g>`;
+  }
+  s += `<g transform="translate(355,545)" stroke="${F.st}" stroke-width="1.4"><circle r="20" fill="#fbf3df"/><path d="M0,-18L5,0L0,18L-5,0Z" fill="#d4553b"/><text y="-23" text-anchor="middle" font-family="'Lilita One',sans-serif" font-size="12" fill="${F.st}" stroke="none">N</text></g>`;
+  return s;
+}
+
+const GRAFIK = { postenLandschaft, reichKarte, reichPunkt, ochsenKarren, REICH_ORTE, F, G, saison, haendlerKarren, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
 root.GRAFIK = GRAFIK;
 })(this);

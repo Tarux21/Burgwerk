@@ -9,7 +9,8 @@ const zahl = n => Math.floor(n).toLocaleString('de-DE');
 const dauer = s => { s = Math.ceil(s); if (s < 60) return s + ' s'; const m = Math.floor(s / 60); if (m < 60) return m + ' min' + (s % 60 && m < 10 ? ' ' + (s % 60) + ' s' : ''); const h = Math.floor(m / 60); return h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
 
 let s;                       // Spielstand
-let ui = { reiter: 'karte', platz: null, setzen: null, kat: 'alle', auswahl: null };
+let ui = { reiter: 'karte', platz: null, setzen: null, kat: 'alle', auswahl: null, ort: 'haupt', stadt: 'haupt', stadtWahl: null };
+let ansichten = {};
 let geaendert = true;
 
 // ---------- Symbole ----------
@@ -56,11 +57,13 @@ const ICO = {
   j3: '<g stroke="#5fb3e6" stroke-width="2" stroke-linecap="round"><path d="M9 1.5v15M2.5 5.2l13 7.6M2.5 12.8l13-7.6"/></g>',
   fest: '<path d="M2 16V3M16 16V3M2 4q7 6 14 0" fill="none" stroke="#4a3020" stroke-width="1.5"/><path d="M5 6l1.5 4 1.5-3.4z" fill="#d4553b" stroke="#4a3020" stroke-width=".8"/><path d="M10 6.6l1.5 3.6 1.5-4.2z" fill="#5fb3e6" stroke="#4a3020" stroke-width=".8"/>',
   feuer: '<path d="M4 16c-2-6 3-7 5-14c3 5 7 8 5 14z" fill="#f26b2a" stroke="#4a3020" stroke-width="1.4"/><path d="M7 16c-1-3 1-4 2-7c1.5 2.5 3 4 2 7z" fill="#ffcf3f"/>',
+  fisch: '<path d="M2 9c3-5 9-5 12 0c-3 5-9 5-12 0z" fill="#8ccdf0" stroke="#4a3020" stroke-width="1.5"/><path d="M14 9l3-3v6z" fill="#8ccdf0" stroke="#4a3020" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5.5" cy="8.2" r="1" fill="#4a3020"/>',
+  karren: '<path d="M1 8h11v5H1z" fill="#b07a46" stroke="#4a3020" stroke-width="1.3"/><path d="M12 10h5" stroke="#4a3020" stroke-width="1.4"/><circle cx="4" cy="14.5" r="2.2" fill="#6b4426" stroke="#4a3020"/><circle cx="10" cy="14.5" r="2.2" fill="#6b4426" stroke="#4a3020"/><path d="M2 8c0-5 9-5 9 0" fill="#f6e7c8" stroke="#4a3020" stroke-width="1.3"/>',
   haendler: '<path d="M2 11h11v4H2z" fill="#b07a46" stroke="#4a3020" stroke-width="1.3"/><path d="M1.5 11C1.5 4 13.5 4 13.5 11z" fill="#7d4f9e" stroke="#4a3020" stroke-width="1.3"/><circle cx="5" cy="15.5" r="1.8" fill="#6b4426" stroke="#4a3020"/><circle cx="11" cy="15.5" r="1.8" fill="#6b4426" stroke="#4a3020"/>'
 };
 const ico = k => `<svg class="ico" viewBox="0 0 18 18">${ICO[k] || ''}</svg>`;
 const warenName = w => w === 'gold' ? 'Gold' : w === 'taverne' ? 'Bier aus der Taverne' : (D.WAREN[w] ? D.WAREN[w].name : D.WUNSCHNAME[w] || w);
-const hausName = p => p.ph ? 'Patrizierhaus' : p.sh ? 'Steinhaus' : p.bh ? 'Bürgerhaus' : p.fw ? 'Fachwerkhaus' : 'Hütte';
+const hausName = p => p.ah ? 'Adelshof' : p.ph ? 'Patrizierhaus' : p.sh ? 'Steinhaus' : p.bh ? 'Bürgerhaus' : p.fw ? 'Fachwerkhaus' : 'Hütte';
 const komma = n => n.toFixed(1).replace('.', ',');
 const erzeuger = w => Object.keys(D.GEBAEUDE).find(b => D.GEBAEUDE[b].ware === w);
 // Sprechblase über einem Gebäude (Weltkoordinaten relativ zum Bauplatz)
@@ -76,13 +79,16 @@ const NAV = [
 // ---------- Karte: Ansicht, Ziehen, Zoomen ----------
 const svg = $('karte'), welt = $('welt');
 let ansicht = { x: 80, y: 200, w: 440 };
-function maxW() { const r = svg.getBoundingClientRect(); return Math.min(760, 1260 * Math.max(1, r.width) / Math.max(1, r.height)); }
+const GRENZEN = { haupt: [-420, 980, -200, 1200, 760], posten: [-120, 520, -60, 800, 520], reich: [-30, 430, -260, 860, 460] };
+const grenze = () => GRENZEN[ui.ort === 'haupt' || ui.ort === 'reich' ? ui.ort : 'posten'];
+function maxW() { const r = svg.getBoundingClientRect(), g = grenze(); return Math.min(g[4], (g[3] - g[2]) * Math.max(1, r.width) / Math.max(1, r.height)); }
 function ansichtSetzen() {
   const r = svg.getBoundingClientRect(), quer = r.height / Math.max(1, r.width);
   ansicht.w = Math.max(220, Math.min(maxW(), ansicht.w));
   const h = ansicht.w * quer;
-  ansicht.x = Math.max(-420, Math.min(980 - ansicht.w, ansicht.x));
-  ansicht.y = Math.max(-200, Math.min(1200 - h, ansicht.y));
+  const g = grenze();
+  ansicht.x = Math.max(g[0], Math.min(g[1] - ansicht.w, ansicht.x));
+  ansicht.y = Math.max(g[2], Math.min(g[3] - h, ansicht.y));
   svg.setAttribute('viewBox', `${ansicht.x} ${ansicht.y} ${ansicht.w} ${h}`);
 }
 const zeiger = new Map(); let start = null, bewegt = false;
@@ -110,8 +116,9 @@ const loslassen = e => {
   if (!zeiger.has(e.pointerId)) return;
   zeiger.delete(e.pointerId);
   if (!bewegt && zeiger.size === 0 && e.type === 'pointerup') {
-    const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest('[data-p],[data-g],[data-h]');
-    if (g && g.dataset.h) { if (!ui.setzen) { oeffnen('haendler'); zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); } } else if (g && g.dataset.g) gebietTippen(g.dataset.g); else tippen(g ? g.dataset.p : null);
+    const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest('[data-p],[data-g],[data-h],[data-stadt]');
+    if (g && g.dataset.stadt) stadtTippen(g.dataset.stadt);
+    else if (g && g.dataset.h) { if (!ui.setzen) { oeffnen('haendler'); zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); } } else if (g && g.dataset.g) gebietTippen(g.dataset.g); else tippen(g ? g.dataset.p : null);
   }
   start = { ans: { ...ansicht }, p: [...zeiger.values()].map(p => ({ ...p })) };
 };
@@ -132,6 +139,8 @@ function blaseFuer(id) {
 function saisonIndex() { const jz = S.jahreszeit(s); return jz.aktiv ? jz.idx : -1; }
 const HAENDLER_ORT = { x: 300, y: 772 };
 function karteZeichnen() {
+  if (ui.ort === 'reich') { reichZeichnen(); kartenStand = kartenSignatur(); return; }
+  if (imPosten()) { postenZeichnen(); kartenStand = kartenSignatur(); return; }
   Gr.saison(saisonIndex());
   const teile = Gr.deko(D.PLAETZE);
   const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
@@ -142,7 +151,7 @@ function karteZeichnen() {
     if (gewaehlt) inner += `<ellipse cx="0" cy="2" rx="32" ry="14" fill="#ffcf3f88" stroke="#b8432c" stroke-width="2"/>`;
     if (p) {
       const lvl = p.bau ? (p.lvl || 0) : p.lvl;
-      inner += `<g transform="scale(1.7)">` + (lvl > 0 ? Gr.G[p.b](lvl, p.fw, p.bh, p.sh, p.ph) : '') + (p.bau ? Gr.geruest(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) : '') + `</g>`;
+      inner += `<g transform="scale(1.7)">` + (lvl > 0 ? Gr.G[p.b](lvl, p.fw, p.bh, p.sh, p.ph, p.ah) : '') + (p.bau ? Gr.geruest(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) : '') + `</g>`;
       if (p.pause) inner += `<g transform="translate(22,-58)"><circle r="10" fill="#fff" stroke="${F.st}" stroke-width="2"/><path d="M-3,-5V5M3,-5V5" stroke="${F.st}" stroke-width="2.6"/></g>`;
       else if (!p.bau) inner += blaseFuer(pl.id);
     } else if (!S.platzOffen(s, pl)) {
@@ -197,14 +206,17 @@ function ueberfallSzene() {
 function kartenSignatur() {
   const z = s.zuletzt;
   const u = s.ueberfall || {};
-  return JSON.stringify([Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.sh, p.ph, p.kaputt, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
+  if (ui.ort === 'reich') return JSON.stringify(['reich', ui.stadtWahl, Math.floor(s.uhr / 8), Object.values(s.reich.posten).map(o => [o.karren, o.stufe, o.gruendung ? Math.round(20 * o.gruendung.rest / o.gruendung.gesamt) : -1]), s.rang]);
+  if (imPosten()) { const o = PO(); return JSON.stringify([ui.ort, ui.auswahl, ui.setzen, o.stufe, o.gruendung ? Math.round(20 * o.gruendung.rest / o.gruendung.gesamt) : -1, Object.keys(o.plaetze).map(k => { const p = o.plaetze[k]; return [k, p.lvl, p.pause, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, blaseFuerPosten(o, k).length]; }), saisonIndex()]); }
+  return JSON.stringify([ui.ort, Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.sh, p.ph, p.ah, p.kaputt, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
     u.kommt ? Math.round(40 * u.kommt.rest / D.CFG.ueberfall.vorwarnung) : -1, !!ui.kampf,
     Object.keys(s.plaetze).map(blaseFuer).map(x => x.length), Object.entries(s.gebiete).map(([k, g]) => [k, g.fertig || Math.round(20 * g.rest / g.gesamt)]), s.rang, z ? 1 : 0, saisonIndex(), !!(s.ereignis && s.ereignis.haendler)]);
 }
 
 // ---------- Tippen auf die Karte ----------
 function tippen(id) {
-  if (!id) { if (ui.setzen) return; if (ui.reiter === 'info') schliessen(); return; }
+  if (!id) { if (ui.setzen) return; if (ui.reiter === 'info' || ui.reiter === 'stadt') schliessen(); return; }
+  if (imPosten()) return postenTippen(id);
   const pl = S.platz(id), p = s.plaetze[id];
   if (ui.setzen) {
     if (p || D.GEBAEUDE[ui.setzen].platz !== pl.typ || !S.platzOffen(s, pl)) return toast('Dieses Gebäude passt hier nicht');
@@ -218,6 +230,18 @@ function tippen(id) {
   ui.platz = id; oeffnen('bauen');
 }
 
+function postenTippen(id) {
+  const o = PO(), pl = S.postenPlatz(ui.ort, id), p = o.plaetze[id];
+  if (o.gruendung) return toast(D.POSTEN[ui.ort].name + ' wird gegründet, noch ' + dauer(o.gruendung.rest));
+  if (ui.setzen) {
+    if (p || D.GEBAEUDE[ui.setzen].platz !== pl.typ || !S.postenPlatzOffen(o, pl)) return toast('Dieses Gebäude passt hier nicht');
+    const f = S.postenBauen(s, ui.ort, id, ui.setzen); if (f) return toast(f);
+    toast(D.GEBAEUDE[ui.setzen].name + ' wird gebaut'); ui.setzen = null; hinweis(); allesNeu(); return;
+  }
+  if (p) { ui.auswahl = id; oeffnen('info'); return; }
+  if (!S.postenPlatzOffen(o, pl)) return toast(D.PLATZNAME[pl.typ] + ': ab Stufe ' + pl.ab + ' des Außenpostens');
+  ui.platz = id; oeffnen('bauen');
+}
 function gebietTippen(id) {
   if (ui.setzen) return;
   ui.gebiet = id; ui.auswahl = null; oeffnen('gebiet');
@@ -226,6 +250,12 @@ function gebietTippen(id) {
 
 // ---------- Leisten ----------
 function hudZeichnen() {
+  if (ui.ort === 'reich') { $('hud').innerHTML = `<span class="chip zurueck" data-hud="zurueck">‹ ${esc(ortName(ui.stadt || 'haupt'))}</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span><span class="chip">${ico('karren')}${Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0)} Karren</span>`; return; }
+  if (imPosten()) {
+    const o = PO(), cap = S.postenLager(o), w = k => `<span class="chip${o.waren[k] >= cap ? ' voll' : ''}">${ico(k)}${zahl(o.waren[k])}</span>`;
+    $('hud').innerHTML = `<span class="chip zurueck" data-hud="haupt">‹ Hauptstadt</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span>${S.postenAus(ui.ort, o).map(w).join('')}${w('brot')}${w('werkzeug')}<span class="chip">${ico('leute')}${S.postenEinwohner(o)}</span><span class="chip">${ico(o.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(o.zufrieden * 100)} %</span>`;
+    return;
+  }
   const r = S.raten(s), cap = S.lagerPlatz(s);
   const w = k => `<span class="chip${s.waren[k] >= cap ? ' voll' : ''}">${ico(k)}${zahl(s.waren[k])}</span>`;
   let warn = '';
@@ -246,8 +276,10 @@ $('hud').addEventListener('click', e => {
   const c = e.target.closest('[data-hud]'); if (!c) return;
   const h = c.dataset.hud;
   if (h === 'jahr') return jahrDialog();
-  if (h === 'rathaus') { ui.auswahl = 'rathaus'; return oeffnen('info'); }
-  if (h === 'haendler') { oeffnen('haendler'); return zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); }
+  if (h === 'haupt') return zurHaupt();
+  if (h === 'zurueck') return ortWechseln(ui.stadt || 'haupt');
+  if (h === 'rathaus') { zurHaupt(); ui.auswahl = 'rathaus'; return oeffnen('info'); }
+  if (h === 'haendler') { zurHaupt(); oeffnen('haendler'); return zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); }
   oeffnen(h);
 });
 const tage = sek => sek >= 86400 ? (sek < 2 * 86400 ? '1 Tag' : Math.floor(sek / 86400) + ' Tage') : dauer(sek);
@@ -295,7 +327,7 @@ function ereignisZeigen(ev) {
     const t = { feuer: ['Brand gelöscht!', 'In der Stadt brach ein Feuer aus. Die Feuerwache war rechtzeitig da.'], seuche: ['Seuche abgewendet!', 'Eine Krankheit ging um. Der Heiler hat alle gesund gepflegt.'], missernte: ['Ernte gerettet!', 'Die Felder waren zu trocken. Mit Wasser aus den Brunnen wurde die Ernte gerettet.'] }[ev.id];
     dialog(t[0], `<p class="text">${t[1]}</p>${werteHtml([schutzBox])}`);
   } else if (ev.id === 'feuer') {
-    if (ziel) { const pl = S.platz(ev.ziel); zentrieren(pl.x, pl.y - 25); }
+    if (ziel && ui.ort === 'haupt') { const pl = S.platz(ev.ziel); zentrieren(pl.x, pl.y - 25); }
     dialog(`Feuer: ${zname}`, `<p class="text">Ein Feuer hat ${esc(zname)} beschädigt. Der Betrieb steht still, bis du ihn reparierst: Tippe ihn auf der Karte an.</p>${werteHtml([schutzBox, ['Reparatur', zahl(S.reparaturKosten(s, ev.ziel).gold || 0), 'Gold und Baustoffe']])}`);
   } else if (ev.id === 'seuche') dialog('Seuche in der Stadt', `<p class="text">Viele Bürger sind krank. 4 Stunden lang arbeiten alle Betriebe 20 % langsamer.</p>${werteHtml([schutzBox])}`);
   else dialog('Missernte', `<p class="text">Schädlinge auf den Feldern: Bauernhöfe, Hopfengärten und Imkereien liefern 4 Stunden lang nur die Hälfte.</p>${werteHtml([schutzBox])}`);
@@ -339,16 +371,22 @@ function schutzHtml() {
   return h + `<p class="text">Je mehr Einwohner ein Schutzgebäude abdeckt, desto seltener trifft ein Unglück die Stadt.</p>`;
 }
 function leisteZeichnen() {
-  const an = ui.reiter === 'info' ? 'karte' : ui.reiter;
+  const an = ui.ort === 'reich' && ['karte', 'stadt', 'handel'].includes(ui.reiter) ? 'reich' : ['info', 'stadt', 'handel'].includes(ui.reiter) ? 'karte' : ui.reiter;
   $('leiste').innerHTML = NAV.map(([id, n, i]) => `<button data-r="${id}" class="${an === id ? 'an' : ''}" aria-label="${n}"><i><svg viewBox="0 0 22 22">${i}</svg></i>${n}</button>`).join('');
   document.documentElement.style.setProperty('--leiste', $('leiste').offsetHeight + 'px');
 }
-$('leiste').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r; if (r === 'karte' || r === ui.reiter) schliessen(); else { ui.platz = null; oeffnen(r); } });
+$('leiste').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r;
+  if (r === 'reich') { if (ui.ort === 'reich') return schliessen(); ortWechseln('reich'); if (s.rang < D.CFG.reich.ab) toast('Als König gründest du hier Tochterstädte'); return; }
+  if (ui.ort === 'reich' && r === 'karte') return ortWechseln(ui.stadt || 'haupt');
+  if (ui.ort === 'reich') ortWechseln(ui.stadt || 'haupt');
+  if (r === 'karte' || r === ui.reiter) schliessen(); else { ui.platz = null; oeffnen(r); }
+});
 
 // ---------- Blatt (Bauen, Krone, Reich) und geteiltes Feld (Lager, Info) ----------
 function zentrieren(x, y) { const r = svg.getBoundingClientRect(), h = ansicht.w * r.height / Math.max(1, r.width); ansicht.x = x - ansicht.w / 2; ansicht.y = y - h / 2; ansichtSetzen(); }
-function oeffnen(r) { ui.reiter = r; ui.setzen = null; if (r !== 'info') ui.auswahl = null; if (r !== 'gebiet') ui.gebiet = null; hinweis(); allesNeu(); if (r === 'info') { const pl = S.platz(ui.auswahl); zentrieren(pl.x, pl.y - 25); } }
-function schliessen() { ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; allesNeu(); }
+function oeffnen(r) { ui.reiter = r; ui.setzen = null; if (r !== 'info') ui.auswahl = null; if (r !== 'gebiet') ui.gebiet = null; hinweis(); allesNeu(); if (r === 'info') { const pl = ortPlatz(ui.auswahl); zentrieren(pl.x, pl.y - 25); } }
+function schliessen() { const reich = ui.reiter === 'stadt' || ui.reiter === 'handel'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; ui.stadtWahl = null; allesNeu(); if (reich && ui.ort === 'reich') zentrieren(200, 300); }
 $('blattZu').onclick = schliessen; $('teilZu').onclick = schliessen;
 
 function kostenHtml(k) {
@@ -356,13 +394,19 @@ function kostenHtml(k) {
   if (!teile.length) return '<span>kostenlos</span>';
   return teile.map(([r, v]) => { const hat = r === 'gold' ? s.gold : s.waren[r]; return `<span class="${hat < v ? 'fehlt' : ''}">${ico(r)}${zahl(v)}</span>`; }).join('');
 }
-function bild(b, lvl = 1, fw, bh, sh, ph) { const vb = b === 'burg' ? '-66 -84 132 96' : b === 'feuerwache' ? '-42 -84 84 92' : ph ? '-56 -92 112 100' : sh ? '-48 -84 96 90' : '-34 -46 68 56'; return `<svg viewBox="${vb}"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw, bh, sh, ph)}</g></svg>`; }
+function bild(b, lvl = 1, fw, bh, sh, ph, ah) { const vb = b === 'burg' ? '-66 -84 132 96' : b === 'feuerwache' ? '-42 -84 84 92' : ah ? '-62 -108 124 116' : b === 'fischer' ? '-44 -44 100 74' : b === 'winzer' ? '-48 -40 96 62' : b === 'salzsieder' ? '-48 -56 96 76' : b === 'vogtei' ? '-34 -58 68 70' : ph ? '-56 -92 112 100' : sh ? '-48 -84 96 90' : '-34 -46 68 56'; return `<svg viewBox="${vb}"><g stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round">${Gr.G[b](lvl, fw, bh, sh, ph, ah)}</g></svg>`; }
 
 function bauenHtml() {
-  const pl = ui.platz ? S.platz(ui.platz) : null;
+  const pl = ui.platz ? ortPlatz(ui.platz) : null;
   const kats = [['alle', 'Alle'], ['rohstoffe', 'Rohstoffe'], ['nahrung', 'Nahrung'], ['handwerk', 'Handwerk'], ['wohnen', 'Wohnen'], ['dienste', 'Dienste']];
+  if (imPosten()) {
+    const liste = Object.entries(D.GEBAEUDE).filter(([b, g]) => S.postenGebaeudeErlaubt(b) && (!pl || g.platz === pl.typ) && D.POSTEN[ui.ort].plaetze.some(x => x.typ === g.platz));
+    let h = `<p class="text">${pl ? esc(D.PLATZNAME[pl.typ]) + ': Diese Gebäude passen hierher.' : 'Gebaut wird mit Gold und Baustoffen aus der Hauptstadt.'}</p><div class="karten">`;
+    for (const [b, g] of liste) { const k = S.kosten(b, 1), ok = S.bezahlbar(s, k); h += `<button class="karte${ok ? '' : ' zu-teuer'}" data-b="${b}">${bild(b)}${esc(g.name)}<small class="kosten" style="justify-content:center">${kostenHtml(k)}</small><small>${ico('uhr')} ${dauer(S.bauzeit(b, 1))}</small></button>`; }
+    return h + '</div>' + (liste.length ? '' : '<p class="leer">Hier passt im Moment nichts.</p>');
+  }
   let h = pl ? `<p class="text">${esc(D.PLATZNAME[pl.typ])}: Diese Gebäude passen hierher.</p>` : `<div class="kats">${kats.map(([k, n]) => `<button data-k="${k}" class="${ui.kat === k ? 'an' : ''}">${n}</button>`).join('')}</div>`;
-  const liste = Object.entries(D.GEBAEUDE).filter(([, g]) => !g.fest && (pl ? g.platz === pl.typ : ui.kat === 'alle' || g.kat === ui.kat));
+  const liste = Object.entries(D.GEBAEUDE).filter(([, g]) => !g.fest && !g.nur && (pl ? g.platz === pl.typ : ui.kat === 'alle' || g.kat === ui.kat));
   h += '<div class="karten">';
   const zuFrueh = ([, g]) => g.ab && s.rang < g.ab;
   for (const [b, g] of liste.filter(x => !zuFrueh(x))) {
@@ -380,13 +424,15 @@ $('blattInhalt').addEventListener('click', e => {
   const a = e.target.closest('[data-a]');
   if (a && a.dataset.a === 'erschliessen') { const f = S.erschliessen(s, ui.gebiet); toast(f || D.GEBIETE[ui.gebiet].name + ' wird erkundet'); allesNeu(); return; }
   if (a && a.dataset.a === 'aufsteigen') { aufstieg(); return; }
+  if (a && a.dataset.a === 'postenAuf') { postenAufstieg(); return; }
+  const rs = e.target.closest('[data-reise]'); if (rs) { ortWechseln(rs.dataset.reise); return; }
   if (ui.reiter !== 'bauen') return;
   const k = e.target.closest('[data-k]'); if (k) { ui.kat = k.dataset.k; blattZeichnen(); return; }
   const c = e.target.closest('[data-b]'); if (!c) return;
   const b = c.dataset.b;
   if (!S.bezahlbar(s, S.kosten(b, 1))) return toast('Zu wenig Rohstoffe');
-  if (ui.platz) { const f = S.bauen(s, ui.platz, b); if (f) return toast(f); toast(D.GEBAEUDE[b].name + ' wird gebaut'); schliessen(); return; }
-  const freie = D.PLAETZE.filter(p => p.typ === D.GEBAEUDE[b].platz && S.platzOffen(s, p) && !s.plaetze[p.id]);
+  if (ui.platz) { const f = imPosten() ? S.postenBauen(s, ui.ort, ui.platz, b) : S.bauen(s, ui.platz, b); if (f) return toast(f); toast(D.GEBAEUDE[b].name + ' wird gebaut'); schliessen(); return; }
+  const freie = imPosten() ? D.POSTEN[ui.ort].plaetze.filter(p => p.typ === D.GEBAEUDE[b].platz && S.postenPlatzOffen(PO(), p) && !PO().plaetze[p.id]) : D.PLAETZE.filter(p => p.typ === D.GEBAEUDE[b].platz && S.platzOffen(s, p) && !s.plaetze[p.id]);
   if (!freie.length) return toast('Kein ' + D.PLATZNAME[D.GEBAEUDE[b].platz] + ' frei');
   ui.reiter = 'karte'; ui.setzen = b; hinweis(); allesNeu();
 });
@@ -397,17 +443,20 @@ function hinweis() {
   $('abbruch').onclick = () => { ui.setzen = null; hinweis(); allesNeu(); };
 }
 
+const saechlich = n => ['Weiler', 'Dorf', 'Marktflecken'].includes(n), zum = n => saechlich(n) ? 'zum' : 'zur', dein = n => saechlich(n) ? 'dein' : 'deine';
 function kroneHtml() {
+  if (imPosten()) return postenKroneHtml();
   const z = S.auftrag(s), R = S.rang(s), A = D.AUFTRAEGE[s.rang];
   let h = `<div class="werte"><div class="wert"><span>Rang</span><b>${esc(R.name)}</b></div><div class="wert"><span>Dein Titel</span><b>${esc(R.titel)}</b></div></div>`;
-  if (!A && s.rang >= 5) h += `<p class="text ok">Du bist König! Weitere Aufträge der Krone kommen mit einem späteren Update.</p>`;
+  if (!A && s.rang >= 6) h += `<p class="text ok">Du bist Kaiser! Dein Reich ist vollendet. Großbauten und neue Aufträge kommen mit einem späteren Update.</p>`;
   if (A) {
     h += `<h3>Auftrag der Krone: ${esc(A.name)}</h3>`;
     for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${x.ziel}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
     if (s.auftragFertig) {
       const f = S.kannAufsteigen(s), n = D.RAENGE[s.rang + 1];
-      h += f ? `<p class="text ok">Auftrag erfüllt! ${esc(f)}.</p>` : `<button class="knopf" data-a="aufsteigen">Aufsteigen zum ${esc(n.name)}</button>`;
-    } else h += `<p class="text">Erfülle alle Ziele, dann steigt dein ${esc(R.name)} zum ${esc(D.RAENGE[s.rang + 1].name)} auf.</p>`;
+      h += f ? `<p class="text ok">Auftrag erfüllt! ${esc(f)}.</p>` : `<button class="knopf" data-a="aufsteigen">Aufsteigen ${zum(n.name)} ${esc(n.name)}</button>`;
+    } else h += `<p class="text">Erfülle alle Ziele, dann steigt ${dein(R.name)} ${esc(R.name)} ${zum(D.RAENGE[s.rang + 1].name)} ${esc(D.RAENGE[s.rang + 1].name)} auf.</p>`;
+    if (s.rang >= D.CFG.reich.ab) h += `<p class="text">Tochterstädte gründest du über den Reiter <b>Reich</b>.</p>`;
   }
   if (s.unmut > 0) {
     const u = D.CFG.unmut;
@@ -415,11 +464,13 @@ function kroneHtml() {
   }
   h += `<h3>Wünsche deiner Bewohner</h3>`;
   const e = (s.zuletzt && s.zuletzt.erfuellung) || {};
-  for (const w in R.wuensche) { const v = e[w] ?? 1; h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WUNSCHNAME[w])}</span><div class="balken"><i class="${v < .6 ? 'rot' : ''}" style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)} %</span></div>`; }
+  const WU = S.wuensche(s);
+  for (const w in WU) { const v = e[w] ?? 1; h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WUNSCHNAME[w])}</span><div class="balken"><i class="${v < .6 ? 'rot' : ''}" style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)} %</span></div>`; }
   if (R.haus) { const hs = S.hauser(s), fw = hs.filter(id => s.plaetze[id].fw).length; h += `<p class="text">${fw} von ${hs.length} Häusern sind Fachwerkhäuser. Hütten mit ${R.haus.map(warenName).join(' und ')} wachsen zum Fachwerkhaus mit mehr Bewohnern.</p>`; }
   if (R.haus2) { const hs = S.hauser(s), bh = hs.filter(id => s.plaetze[id].bh).length; h += `<p class="text">${bh} von ${hs.length} Häusern sind Bürgerhäuser. Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zum Bürgerhaus.</p>`; }
   if (R.haus3) { const hs = S.hauser(s), sh = hs.filter(id => s.plaetze[id].sh).length; h += `<p class="text">${sh} von ${hs.length} Häusern sind Steinhäuser. Bürgerhäuser mit Kirche und Heiler wachsen zum Steinhaus.</p>`; }
   if (R.haus4) { const hs = S.hauser(s), ph = hs.filter(id => s.plaetze[id].ph).length; h += `<p class="text">${ph} von ${hs.length} Häusern sind Patrizierhäuser. Steinhäuser mit Wein, Salz und Badehaus wachsen zum Patrizierhaus.</p>`; }
+  if (R.haus5) { const hs = S.hauser(s), ah = hs.filter(id => s.plaetze[id].ah).length; h += `<p class="text">${ah} von ${hs.length} Häusern sind Adelshöfe. Patrizierhäuser mit Fisch aus dem Fischerdorf wachsen zum Adelshof.</p>`; }
   if (s.rang >= 3) h += verteidigungHtml();
   h += `<h3>Land erkunden</h3>`;
   for (const id in D.GEBIETE) {
@@ -456,12 +507,13 @@ function gebietHtml() {
   h += `<button class="knopf" data-a="erschliessen" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Erschließen'}</button>`;
   return h;
 }
-function reichHtml() { return s.rang >= 3 ? `<p class="text">Hier gründest du bald Tochterstädte wie ein Fischerdorf, eine Bergstadt oder einen Weinort und legst Handelsrouten an.</p><p class="text">Das kommt mit einem späteren Update.</p>` : `<p class="text">Ab dem Rang <b>Stadt</b> gründest du hier Tochterstädte wie ein Fischerdorf oder eine Bergstadt und legst Handelsrouten an.</p><p class="text">Dein ${esc(S.rang(s).name)} hat noch einen weiten Weg vor sich.</p>`; }
+function reichHtmlAlt() { return s.rang >= 3 ? `<p class="text">Hier gründest du bald Tochterstädte wie ein Fischerdorf, eine Bergstadt oder einen Weinort und legst Handelsrouten an.</p><p class="text">Das kommt mit einem späteren Update.</p>` : `<p class="text">Ab dem Rang <b>Stadt</b> gründest du hier Tochterstädte wie ein Fischerdorf oder eine Bergstadt und legst Handelsrouten an.</p><p class="text">Dein ${esc(S.rang(s).name)} hat noch einen weiten Weg vor sich.</p>`; }
 
 // Netto-Raten pro Minute aus dem letzten Spielschritt: Erzeugung minus Verbrauch durch Bewohner und Betriebe
 function bilanz() {
   const z = s.zuletzt || { prod: {}, proBetrieb: {}, verbraucht: {} }, n = {};
   for (const w in D.WAREN) n[w] = (z.prod[w] || 0) - (z.verbraucht[w] || 0) + ((z.kontorKauf || {})[w] || 0);
+  for (const o of Object.values(s.reich.posten)) if (o.zuletzt) { for (const w in o.zuletzt.aus) n[w] += o.zuletzt.aus[w]; for (const w in o.zuletzt.ein) n[w] -= o.zuletzt.ein[w]; }
   for (const id in z.proBetrieb) { const g = D.GEBAEUDE[s.plaetze[id] ? s.plaetze[id].b : ''] ; if (g && g.ein) for (const w in g.ein) n[w] -= z.proBetrieb[id] * g.ein[w]; }
   return n;
 }
@@ -477,7 +529,7 @@ function lagerHtml() {
   const r = S.raten(s), cap = S.lagerPlatz(s), n = bilanz();
   let h = '';
   for (const w in D.WAREN) {
-    if ((D.WAREN[w].ab || 0) > s.rang) continue;
+    if ((D.WAREN[w].ab || 0) > s.rang || (w === 'fisch' && !S.fischAktiv(s) && !s.waren.fisch)) continue;
     const netto = n[w];
     h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WAREN[w].name)}</span><div class="balken"><i class="${netto < -0.05 ? 'rot' : ''}" style="width:${Math.min(100, s.waren[w] / cap * 100)}%"></i></div><span>${zahl(s.waren[w])} · ${netto >= -0.05 ? '+' : '−'}${komma(Math.abs(netto))}/min</span></div>`;
   }
@@ -487,7 +539,7 @@ function lagerHtml() {
   h += `<div class="werte"><div class="wert"><span>Einwohner</span><b>${r.ew}</b></div><div class="wert"><span>Arbeiten</span><b>${arbeitend}</b></div><div class="wert"><span>Ohne Arbeit</span><b>${r.frei}</b></div><div class="wert"><span>Steuern</span><b>+${komma(S.steuer(s, r.ew))}</b><span>Gold pro Minute</span></div>${s.zuletzt && s.zuletzt.marktGold > 0 ? `<div class="wert"><span>Markt</span><b>+${komma(s.zuletzt.marktGold)}</b><span>Gold pro Minute</span></div>` : ''}</div>`;
   const fehlt = Object.values(r.arbeit).reduce((a, x) => a + x.bedarf - x.hat, 0);
   if (fehlt > 0) h += `<p class="text warnung">Es fehlen ${fehlt} Arbeiter. Baue oder vergrößere Hütten, oder pausiere einen Betrieb.</p>`;
-  for (const w in r.verbrauch) if (n[w] < -0.05 && s.waren[w] < cap * .2) h += `<p class="text warnung">Es wird mehr ${esc(D.WAREN[w].name)} verbraucht als ${D.WAREN[w].kauf ? 'das Kontor kauft' : 'hergestellt'}.</p>`;
+  for (const w in r.verbrauch) if (n[w] < -0.05 && s.waren[w] < cap * .2) h += `<p class="text warnung">Es wird mehr ${esc(D.WAREN[w].name)} verbraucht als ${w === 'fisch' ? 'das Fischerdorf liefert' : D.WAREN[w].kauf ? 'das Kontor kauft und das Reich liefert' : 'hergestellt'}.</p>`;
   return h;
 }
 function zustandText(id) {
@@ -513,10 +565,11 @@ function engpassHtml(id) {
   return h;
 }
 function infoHtml() {
+  if (imPosten()) return postenInfoHtml();
   const id = ui.auswahl, p = s.plaetze[id]; if (!p) return '';
   const g = D.GEBAEUDE[p.b], r = S.raten(s), z = s.zuletzt;
-  const text = p.ph ? g.text5 : p.sh ? g.text4 : p.bh ? g.text3 : p.fw ? g.text2 : g.text;
-  let h = `<div style="display:flex;gap:10px;align-items:center"><div style="width:84px;flex:none">${bild(p.b, Math.max(1, p.lvl), p.fw, p.bh, p.sh, p.ph)}</div><p class="text">${esc(text || '')}</p></div>`;
+  const text = p.ah ? g.text6 : p.ph ? g.text5 : p.sh ? g.text4 : p.bh ? g.text3 : p.fw ? g.text2 : g.text;
+  let h = `<div style="display:flex;gap:10px;align-items:center"><div style="width:84px;flex:none">${bild(p.b, Math.max(1, p.lvl), p.fw, p.bh, p.sh, p.ph, p.ah)}</div><p class="text">${esc(text || '')}</p></div>`;
   const zt = p.kaputt ? zustandText(id) || 'Bei einem Überfall beschädigt.' : p.lvl > 0 && !p.pause ? zustandText(id) : '';
   if (zt) h += `<p class="text warnung">${zt}</p>`;
   if (S.streik(s) && g.arbeiter) h += `<p class="text warnung">Streik: alle Betriebe arbeiten nur halb so schnell.</p>`;
@@ -528,7 +581,7 @@ function infoHtml() {
   if (g.kauf && p.lvl > 0) h += `<div class="wert"><span>Kauft bis zu</span><b>${g.kauf[p.lvl - 1]}</b><span>Waren pro Minute</span></div><div class="wert"><span>Ausgaben</span><b>−${komma((z && z.kontorGold) || 0)}</b><span>Gold pro Minute</span></div>`;
   if (g.arbeiter && g.wache && p.lvl > 0) { const a = r.arbeit[id] || { hat: 0, bedarf: 0 }, C = D.CFG.wache; h += `<div class="wert"><span>Wachen</span><b>${a.hat} / ${a.bedarf}</b></div><div class="wert"><span>Verteidigung</span><b>+${Math.round(a.hat * (C.ohneWaffen + (C.mitWaffen - C.ohneWaffen) * (s.waffenOk ?? 1)))}</b><span>ganze Stadt: ${S.verteidigung(s)}</span></div>`; }
   else if (g.arbeiter && p.lvl > 0) { const a = r.arbeit[id] || { hat: 0, bedarf: 0 }; h += `<div class="wert"><span>Arbeiter</span><b>${a.hat} / ${a.bedarf}</b></div><div class="wert"><span>${esc(D.WAREN[g.ware].name)}</span><b>+${komma((z && z.proBetrieb[id]) || 0)}</b><span>pro Minute</span></div>`; }
-  if (g.einwohner && p.lvl > 0) { const R0 = S.rang(s), nx = p.ph ? null : p.sh ? (R0.haus4 ? ['Patrizierhaus', g.einwohner5] : null) : p.bh ? (R0.haus3 ? ['Steinhaus', g.einwohner4] : null) : p.fw ? (R0.haus2 ? ['Bürgerhaus', g.einwohner3] : null) : ['Fachwerkhaus', g.einwohner2]; h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${nx ? `<span>als ${nx[0]} ${nx[1][p.lvl - 1]}</span>` : ''}</div>`; }
+  if (g.einwohner && p.lvl > 0) { const R0 = S.rang(s), nx = p.ah ? null : p.ph ? (R0.haus5 ? ['Adelshof', g.einwohner6] : null) : p.sh ? (R0.haus4 ? ['Patrizierhaus', g.einwohner5] : null) : p.bh ? (R0.haus3 ? ['Steinhaus', g.einwohner4] : null) : p.fw ? (R0.haus2 ? ['Bürgerhaus', g.einwohner3] : null) : ['Fachwerkhaus', g.einwohner2]; h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${nx ? `<span>als ${nx[0]} ${nx[1][p.lvl - 1]}</span>` : ''}</div>`; }
   if (g.versorgt && p.lvl > 0) h += `<div class="wert"><span>Versorgt</span><b>${g.versorgt[p.lvl - 1]}</b><span>Einwohner</span></div><div class="wert"><span>Ganze Stadt</span><b>${zahl(S.dienst(s, g.dienst))} / ${r.ew}</b><span>versorgt / Einwohner</span></div>`;
   if (g.platzLager) h += `<div class="wert"><span>Platz pro Ware</span><b>${zahl(g.platzLager[p.lvl - 1])}</b></div>`;
   if (g.dienst === 'feuer' && p.lvl > 0) h += `<div class="wert"><span>Brandschutz</span><b>${Math.round(S.schutz(s, 'feuer') * 100)} %</b><span>ganze Stadt</span></div>`;
@@ -540,8 +593,8 @@ function infoHtml() {
   const R = S.rang(s);
   if (p.b === 'huette' && p.lvl > 0 && R.haus) {
     const ok = z && z.versorgtHaus ? z.versorgtHaus[id] : false, C = D.CFG, fehlt = z && z.hausFehlt ? z.hausFehlt[id] : null;
-    const k = S.hausZiel(p, R), F3 = ['fw', 'bh', 'sh', 'ph'], HZ = ['hz', 'hz2', 'hz3', 'hz4'], NAMEN = ['Fachwerkhaus', 'Bürgerhaus', 'Steinhaus', 'Patrizierhaus'];
-    const ws = [R.haus, R.haus2, R.haus3, R.haus4].slice(0, k + 1).reduce((a, x) => a.concat(x || []), []);
+    const k = S.hausZiel(p, R), F3 = ['fw', 'bh', 'sh', 'ph', 'ah'], HZ = ['hz', 'hz2', 'hz3', 'hz4', 'hz5'], NAMEN = ['Fachwerkhaus', 'Bürgerhaus', 'Steinhaus', 'Patrizierhaus', 'Adelshof'];
+    const ws = [R.haus, R.haus2, R.haus3, R.haus4, R.haus5].slice(0, k + 1).reduce((a, x) => a.concat(x || []), []);
     const fertig = !!p[F3[k]], hz = p[HZ[k]] || 0;
     h += `<h3>${fertig ? NAMEN[k] : 'Wachsen zum ' + NAMEN[k]}</h3><div class="kosten">${ws.map(w => `<span>${ico(w)}${esc(warenName(w))}</span>`).join('')}</div>`;
     if (!fertig) h += ok ? `<div class="zeile" style="grid-template-columns:1fr auto"><div class="balken"><i style="width:${Math.min(100, hz / C.hausAufstieg * 100)}%"></i></div><span>noch ${dauer(C.hausAufstieg - hz)}</span></div>`
@@ -581,7 +634,14 @@ function kontorHtml() {
     const st = s.kontor[w] ?? 1, v = (z.kontorKauf || {})[w];
     h += `<div class="mstufen"><span>${ico(w)}${esc(D.WAREN[w].name)}<small>${komma(C.preis[w])} Gold · im Lager ${zahl(s.waren[w])}${v ? ' · +' + komma(v) + '/min' : ''}</small></span>${[0, 1, 2].map(k => `<button class="${k === st ? 'an' : ''}" data-kontor="${w}:${k}" aria-label="${esc(D.WAREN[w].name)}: ${['nie', 'bis halb voll', 'bis voll'][k]}">${['–', '½', 'voll'][k]}</button>`).join('')}</div>`;
   }
-  h += `<p class="text">½ kauft bis ${zahl(cap * C.grenze[1])}, voll bis ${zahl(cap)} Stück. Später liefern Tochterstädte billiger.</p>`;
+  h += `<p class="text">½ kauft bis ${zahl(cap * C.grenze[1])}, voll bis ${zahl(cap)} Stück. ${s.rang >= D.CFG.reich.ab ? 'Wein und Salz aus deinen Tochterstädten kosten kein Gold.' : 'Als König liefern Tochterstädte billiger.'}</p>`;
+  if (s.rang >= D.CFG.reich.ab) {
+    h += `<h3>Ochsenkarren</h3>`;
+    const ids = Object.keys(D.POSTEN).filter(id => S.postenFertig(s, id));
+    if (!ids.length) h += `<p class="text">Gründe zuerst eine Tochterstadt über den Reiter Reich.</p>`;
+    for (const id of ids) { const o = S.posten(s, id), f = S.kannKarrenKaufen(s, id); h += `<div class="item haendler"><span>${ico('karren')}${esc(D.POSTEN[id].name)}<small>${o.karren} Karren · ${zahl(S.karrenRate(id, o) * 60)} Waren pro Stunde</small></span><button class="knopf klein" data-karren="${id}" ${f ? 'disabled' : ''}>+1 Karren</button></div>`; }
+    if (ids.length) h += `<div class="kosten">Nächster Karren: ${kostenHtml(S.karrenKosten(s))}</div>`;
+  }
   return h;
 }
 function marktHtml(p) {
@@ -603,6 +663,19 @@ function zuGebaeude(b) {
   ui.auswahl = nxt; oeffnen('info');
 }
 $('teilInhalt').addEventListener('click', e => {
+  const rs = e.target.closest('[data-reise]'); if (rs) { ortWechseln(rs.dataset.reise); return; }
+  const gr = e.target.closest('[data-gruenden]'); if (gr) { const f = S.gruenden(s, gr.dataset.gruenden); toast(f || D.POSTEN[gr.dataset.gruenden].name + ' wird gegründet'); lokalSpeichern(); allesNeu(); return; }
+  const hp = e.target.closest('[data-handelpanel]'); if (hp) { ui.handelOrt = hp.dataset.handelpanel; ui.reiter = 'handel'; allesNeu(); return; }
+  const hd2 = e.target.closest('[data-hdl]'); if (hd2) { const [o, w, k] = hd2.dataset.hdl.split(':'); S.handelSetzen(s, o, w, +k); blattZeichnen(); return; }
+  const kr = e.target.closest('[data-karren]'); if (kr) { const f = S.karrenKaufen(s, kr.dataset.karren); toast(f || 'Neuer Ochsenkarren für ' + D.POSTEN[kr.dataset.karren].name); allesNeu(); return; }
+  if (imPosten()) {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'postenAuf') return postenAufstieg();
+    if (a.dataset.a === 'ausbau') { const f = S.postenAusbauen(s, ui.ort, ui.auswahl); toast(f || 'Ausbau gestartet'); }
+    if (a.dataset.a === 'pause') { S.postenPause(s, ui.ort, ui.auswahl); toast(PO().plaetze[ui.auswahl].pause ? 'Betrieb pausiert' : 'Betrieb arbeitet wieder'); }
+    if (a.dataset.a === 'abreissen') { postenAbrissFragen(ui.auswahl); return; }
+    allesNeu(); return;
+  }
   const zu = e.target.closest('[data-zu]'); if (zu) { zuGebaeude(zu.dataset.zu); return; }
   const ko = e.target.closest('[data-kontor]'); if (ko) { const [w, k] = ko.dataset.kontor.split(':'); S.kontorSetzen(s, w, +k); blattZeichnen(); return; }
   const hd = e.target.closest('[data-handel]'); if (hd) { const f = S.haendlerHandeln(s, +hd.dataset.handel); toast(f || 'Handel abgeschlossen'); allesNeu(); return; }
@@ -617,24 +690,208 @@ $('teilInhalt').addEventListener('click', e => {
 });
 
 function blattZeichnen() {
-  const r = ui.reiter, blatt = ['bauen', 'krone', 'reich', 'gebiet'].includes(r), teil = ['lager', 'info', 'haendler'].includes(r);
+  const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
   $('blatt').hidden = !blatt; $('teil').hidden = !teil;
   document.body.classList.toggle('geteilt', teil);
   if (blatt) {
     $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
-    const scroll = $('blattInhalt').scrollTop;
-    $('blattInhalt').innerHTML = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : r === 'gebiet' ? gebietHtml() : reichHtml();
+    const schluessel = [r, ui.ort, ui.platz, ui.gebiet].join('|'), scroll = schluessel === ui.blattStand ? $('blattInhalt').scrollTop : 0; ui.blattStand = schluessel;
+    $('blattInhalt').innerHTML = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : gebietHtml();
     $('blattInhalt').scrollTop = scroll;
   }
   if (teil) {
-    const p = s.plaetze[ui.auswahl];
-    $('teilTitel').textContent = r === 'lager' ? 'Lager' : r === 'haendler' ? 'Wanderhändler' : (p.ph ? D.GEBAEUDE[p.b].name5 : p.sh ? D.GEBAEUDE[p.b].name4 : p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
-    const scroll = $('teilInhalt').scrollTop;
-    $('teilInhalt').innerHTML = r === 'lager' ? lagerHtml() : r === 'haendler' ? haendlerHtml() : infoHtml();
+    const p = (imPosten() ? PO().plaetze : s.plaetze)[ui.auswahl];
+    $('teilTitel').textContent = r === 'lager' ? (imPosten() ? 'Lager: ' + D.POSTEN[ui.ort].name : 'Lager') : r === 'haendler' ? 'Wanderhändler' : r === 'stadt' ? ortName(ui.stadtWahl) : r === 'handel' ? 'Handel: ' + D.POSTEN[ui.handelOrt].name : !p ? '' : (p.ah ? D.GEBAEUDE[p.b].name6 : p.ph ? D.GEBAEUDE[p.b].name5 : p.sh ? D.GEBAEUDE[p.b].name4 : p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
+    const schluessel = [r, ui.ort, ui.auswahl, ui.stadtWahl, ui.handelOrt].join('|'), scroll = schluessel === ui.teilStand ? $('teilInhalt').scrollTop : 0; ui.teilStand = schluessel;
+    $('teilInhalt').innerHTML = r === 'lager' ? (imPosten() ? postenLagerHtml() : lagerHtml()) : r === 'haendler' ? haendlerHtml() : r === 'stadt' ? stadtHtml() : r === 'handel' ? handelHtml(ui.handelOrt) : infoHtml();
     $('teilInhalt').scrollTop = scroll;
   }
 }
 function allesNeu() { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZeichnen(); karteZeichnen(); ansichtSetzen(); }
+
+// ---------- Reich: Reichskarte und Außenposten ----------
+const imPosten = () => ui.ort !== 'haupt' && ui.ort !== 'reich';
+const PO = () => S.posten(s, ui.ort);
+const ortPlatz = id => imPosten() ? S.postenPlatz(ui.ort, id) : S.platz(id);
+const ortName = o => o === 'haupt' ? 'Hauptstadt' : o === 'reich' ? 'Reich' : D.POSTEN[o].name;
+function ortWechseln(o) {
+  if (o === ui.ort) return;
+  ansichten[ui.ort] = { ...ansicht };
+  if (o === 'reich' && ui.ort !== 'reich') ui.stadt = ui.ort;
+  ui.ort = o; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; ui.setzen = null; ui.stadtWahl = null;
+  ansicht = ansichten[o] ? { ...ansichten[o] } : o === 'haupt' ? { x: 80, y: 200, w: 440 } : o === 'reich' ? { x: -20, y: 0, w: 440 } : { x: 0, y: 150, w: 400 };
+  hinweis(); allesNeu();
+  if (!ansichten[o] && o === 'haupt') zentrieren(300, 470);
+  if (!ansichten[o] && imPosten()) zentrieren(200, 420);
+  if (!ansichten[o] && o === 'reich') zentrieren(200, 300);
+}
+const zurHaupt = () => ortWechseln('haupt');
+function blaseFuerPosten(o, pid) {
+  const z = o.zuletzt, p = o.plaetze[pid]; if (!z || !p || p.lvl < 1) return '';
+  const zs = z.zustand[pid] || '';
+  if (zs.startsWith('mangel:')) return blase(ICO[zs.slice(7)] || '', true);
+  if (zs === 'voll') return blase(ICO.voll, true);
+  return '';
+}
+function postenZeichnen() {
+  const id = ui.ort, P = D.POSTEN[id], o = PO();
+  Gr.saison(saisonIndex());
+  const L = Gr.postenLandschaft(P.karte, P.plaetze, saisonIndex()), teile = L.deko;
+  const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
+  for (const pl of P.plaetze) {
+    const p = o.plaetze[pl.id];
+    let inner = '';
+    if (ui.auswahl === pl.id) inner += `<ellipse cx="0" cy="2" rx="32" ry="14" fill="#ffcf3f88" stroke="#b8432c" stroke-width="2"/>`;
+    if (o.gruendung) {
+      if (pl.typ === 'vogtei') inner += `<g transform="scale(1.7)">${Gr.geruest(1 - o.gruendung.rest / Math.max(1, o.gruendung.gesamt))}</g>`;
+    } else if (p) {
+      const lvl = p.bau ? (p.lvl || 0) : p.lvl;
+      inner += `<g transform="scale(1.7)">` + (lvl > 0 ? Gr.G[p.b](lvl) : '') + (p.bau ? Gr.geruest(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) : '') + `</g>`;
+      if (p.pause) inner += `<g transform="translate(22,-58)"><circle r="10" fill="#fff" stroke="${F.st}" stroke-width="2"/><path d="M-3,-5V5M3,-5V5" stroke="${F.st}" stroke-width="2.6"/></g>`;
+      else if (!p.bau) inner += blaseFuerPosten(o, pl.id);
+    } else if (!S.postenPlatzOffen(o, pl)) {
+      inner += `<g opacity=".6"><ellipse rx="20" ry="10" fill="#ffffff44" stroke="${F.st}" stroke-dasharray="3 3"/><path d="M-4,-2v-3a4,4 0 0 1 8,0v3M-6,-2h12v8h-12z" fill="#fff" stroke="${F.st}" stroke-width="1.4"/></g>`;
+    } else {
+      const passt = ui.setzen ? D.GEBAEUDE[ui.setzen].platz === pl.typ : false;
+      inner += `<g class="${passt ? 'puls' : ''}" opacity="${ui.setzen && !passt ? .35 : 1}">${Gr.platzMarke(pl.typ, passt)}</g>`;
+    }
+    inner += `<circle r="30" cy="-12" fill="transparent" stroke="none"/>`;
+    teile.push([pl.y, `<g class="platz" data-p="${pl.id}" transform="translate(${pl.x},${pl.y})" ${strich}>${inner}</g>`]);
+  }
+  teile.sort((a, b) => a[0] - b[0]);
+  welt.innerHTML = L.grund + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>';
+  Gr.saison(-1);
+}
+// Reichskarte: Städte, Wege und Karren. Karren fahren im Takt der Spielzeit (nur Anzeige).
+function reichZustand(id) {
+  const o = S.posten(s, id);
+  if (o) return o.gruendung ? 'bau' : 'offen';
+  const P = D.POSTEN[id], v = P.voraus && S.posten(s, P.voraus.posten);
+  return s.rang < D.CFG.reich.ab || (P.voraus && (!v || v.gruendung || v.stufe < P.voraus.stufe)) ? 'zu' : 'bereit';
+}
+function reichZeichnen() {
+  const staedte = [{ id: 'haupt', name: 'Hauptstadt', farbe: '#ffcf3f', zustand: 'haupt', hier: ui.stadtWahl === 'haupt' }], karren = [];
+  for (const id in D.POSTEN) {
+    const P = D.POSTEN[id], o = S.posten(s, id), z = reichZustand(id);
+    staedte.push({ id, name: P.name, farbe: P.farbe, zustand: z, f: o && o.gruendung ? 1 - o.gruendung.rest / o.gruendung.gesamt : 0, hier: ui.stadtWahl === id });
+    if (z !== 'offen') continue;
+    const n = Math.min(4, o.karren), zl = o.zuletzt || { aus: {}, ein: {} };
+    const aus = Object.keys(zl.aus).find(w => zl.aus[w] > 0.01), ein = Object.keys(zl.ein).find(w => zl.ein[w] > 0.01);
+    const beschriftet = {};
+    for (let i = 0; i < n; i++) {
+      const f = ((s.uhr / (2 * P.fahrt)) + i / n) % 1, hin = f < 0.5, w = hin ? ein : aus, fw = hin ? f * 2 : (1 - f) * 2;
+      // Nur ein Schild je Weg und nur unterwegs, damit sich an den Städten nichts überlappt
+      const zeigen = w && fw > 0.2 && fw < 0.8 && !beschriftet.da;
+      if (zeigen) beschriftet.da = true;
+      karren.push({ id, f: fw, text: zeigen ? D.CFG.reich.last + ' ' + warenName(w) : '' });
+    }
+  }
+  welt.innerHTML = Gr.reichKarte(staedte, karren);
+}
+function stadtTippen(id) {
+  ui.stadtWahl = id; ui.reiter = 'stadt'; allesNeu();
+  const r = Gr.REICH_ORTE[id]; zentrieren(r.x, r.y + 20);
+}
+function stadtHtml() {
+  const id = ui.stadtWahl;
+  if (id === 'haupt') {
+    const r = S.raten(s);
+    return `<p class="text">Dein Sitz als ${esc(S.rang(s).titel)}. Von hier fahren die Ochsenkarren in die Tochterstädte.</p><div class="werte"><div class="wert"><span>Rang</span><b>${esc(S.rang(s).name)}</b></div><div class="wert"><span>Einwohner</span><b>${r.ew}</b></div></div><button class="knopf" data-reise="haupt">Zur Hauptstadt</button>`;
+  }
+  const P = D.POSTEN[id], o = S.posten(s, id), z = reichZustand(id);
+  let h = `<p class="text">${esc(P.text)}</p>`;
+  if (z === 'offen') {
+    const zl = o.zuletzt || { aus: {}, ein: {} }, liefert = S.postenAus(id, o).map(w => `+${zahl((zl.aus[w] || 0) * 60)} ${esc(warenName(w))}`).join(', ');
+    h += `<div class="werte"><div class="wert"><span>Stufe</span><b>${o.stufe} / 5</b></div><div class="wert"><span>Einwohner</span><b>${S.postenEinwohner(o)}</b></div><div class="wert"><span>Ochsenkarren</span><b>${o.karren}</b><span>Fahrt ${dauer(P.fahrt)}</span></div><div class="wert"><span>Liefert</span><b>${liefert || '–'}</b><span>pro Stunde</span></div></div>`;
+    h += `<button class="knopf" data-reise="${id}">Nach ${esc(P.name)}</button><button class="knopf zweit" data-handelpanel="${id}">Handel einstellen</button>`;
+  } else if (z === 'bau') {
+    h += `<h3>Wird gegründet</h3><div class="zeile" style="grid-template-columns:1fr auto"><div class="balken"><i style="width:${(1 - o.gruendung.rest / o.gruendung.gesamt) * 100}%"></i></div><span>noch ${dauer(o.gruendung.rest)}</span></div><p class="text">Siedler und Ochsenkarren sind unterwegs.</p>`;
+  } else {
+    const f = S.kannGruenden(s, id);
+    h += `<h3>Gründen</h3><div class="kosten">${kostenHtml(P.kosten)}<span>${ico('uhr')}${dauer(P.zeit)}</span></div><p class="text">Du bekommst eine Vogtei, eine Kate und einen Ochsenkarren. Gebaut wird mit Gold und Baustoffen aus der Hauptstadt.</p>`;
+    h += `<button class="knopf" data-gruenden="${id}" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Gründen'}</button>`;
+  }
+  return h;
+}
+// Handel des Außenpostens: wie beim Markt drei Knöpfe je Ware
+function handelHtml(id) {
+  const o = S.posten(s, id), P = D.POSTEN[id], RC = D.CFG.reich, cap = S.postenLager(o), zl = o.zuletzt || { aus: {}, ein: {} };
+  const zeile = (w, st, art) => `<div class="mstufen"><span>${ico(w)}${esc(warenName(w))}<small>im Dorf ${zahl(o.waren[w])}${art === 'aus' ? (zl.aus[w] ? ' · ' + zahl(zl.aus[w] * 60) + '/h' : '') : (zl.ein[w] ? ' · ' + zahl(zl.ein[w] * 60) + '/h' : '')}</small></span>${[0, 1, 2].map(k => `<button class="${k === st ? 'an' : ''}" data-hdl="${id}:${w}:${k}" aria-label="${esc(warenName(w))}: ${(art === 'aus' ? ['nie', 'über halb', 'alles'] : ['nie', 'bis halb voll', 'bis voll'])[k]}">${(art === 'aus' ? ['–', '½', 'alles'] : ['–', '½', 'voll'])[k]}</button>`).join('')}</div>`;
+  let h = `<h3>Schickt in die Hauptstadt</h3><div class="mstufen kopf"><span></span><span>Nie</span><span>Über ½</span><span>Alles</span></div>`;
+  for (const w of S.postenAus(id, o)) h += zeile(w, S.handelStufe(o, w), 'aus');
+  if (P.ware2 && o.stufe < P.ware2Ab) h += `<p class="text">Ab Stufe ${P.ware2Ab} schickt ${esc(P.name)} auch ${esc(warenName(P.ware2))}.</p>`;
+  h += `<h3>Holt aus der Hauptstadt</h3><div class="mstufen kopf"><span></span><span>Nie</span><span>Bis ½</span><span>Bis voll</span></div>`;
+  for (const w of S.POSTEN_EIN) h += zeile(w, S.handelStufe(o, w), 'ein');
+  const k = S.karrenKosten(s), f = S.kannKarrenKaufen(s, id), rate = S.karrenRate(id, o);
+  h += `<h3>Ochsenkarren</h3><div class="werte"><div class="wert"><span>Karren</span><b>${o.karren}</b><span>je ${RC.last} Waren</span></div><div class="wert"><span>Fahrt</span><b>${dauer(P.fahrt)}</b><span>eine Strecke</span></div><div class="wert"><span>Schaffen</span><b>${zahl(rate * 60)}</b><span>Waren pro Stunde und Richtung</span></div></div>`;
+  h += `<div class="kosten">${kostenHtml(k)}</div><button class="knopf" data-karren="${id}" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Karren kaufen'}</button>`;
+  h += `<p class="text">Die Karren fahren von selbst. ½ heißt: nur was über ${zahl(cap * .5)} Stück liegt, bzw. auffüllen bis ${zahl(cap * .5)}. Lager im Dorf: ${zahl(cap)} je Ware. Jeder weitere Karren kostet etwas mehr.</p>`;
+  return h;
+}
+function postenAuftragHtml(id) {
+  const o = S.posten(s, id), z = S.postenAuftrag(s, id), RC = D.CFG.reich;
+  if (o.stufe >= RC.plaetze.length) return `<p class="text ok">${esc(D.POSTEN[id].name)} hat die höchste Stufe erreicht.</p>`;
+  let h = `<h3>Auftrag für Stufe ${o.stufe + 1}</h3>`;
+  for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${zahl(x.ziel)}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
+  h += o.auftragFertig ? `<button class="knopf" data-a="postenAuf">Ausbauen zur Stufe ${o.stufe + 1}</button>` : `<p class="text">Stufe ${o.stufe + 1} bringt 1 Bauplatz mehr, und Betriebe lassen sich bis Stufe ${o.stufe + 1} ausbauen.</p>`;
+  return h;
+}
+function postenInfoHtml() {
+  const id = ui.ort, o = PO(), pid = ui.auswahl, p = o.plaetze[pid]; if (!p) return '';
+  const g = D.GEBAEUDE[p.b], z = o.zuletzt;
+  let h = `<div style="display:flex;gap:10px;align-items:center"><div style="width:84px;flex:none">${bild(p.b, Math.max(1, p.lvl))}</div><p class="text">${esc(g.text || '')}</p></div>`;
+  const zs = z && p.lvl > 0 && !p.pause ? z.zustand[pid] || '' : '';
+  if (zs === 'mangel:werkzeug') h += `<p class="text warnung">Fehlt Werkzeug: die Leute arbeiten nur halb so schnell. Stelle im Handel mehr Werkzeug ein.</p>`;
+  else if (zs === 'voll') h += `<p class="text warnung">Lager im Dorf voll: schicke mehr in die Hauptstadt oder kaufe Karren.</p>`;
+  else if (zs === 'arbeiter') h += `<p class="text warnung">Keine Arbeiter frei. Baue oder vergrößere Katen.</p>`;
+  h += `<div class="werte">`;
+  if (p.b === 'vogtei') {
+    const belegt = Object.keys(o.plaetze).filter(k => k !== 'v').length, frei = D.POSTEN[id].plaetze.filter(pl => pl.typ !== 'vogtei' && S.postenPlatzOffen(o, pl)).length;
+    h += `<div class="wert"><span>Stufe</span><b>${o.stufe} / 5</b></div><div class="wert"><span>Bauplätze</span><b>${belegt} / ${frei}</b></div><div class="wert"><span>Einwohner</span><b>${S.postenEinwohner(o)}</b></div><div class="wert"><span>Zufrieden</span><b>${Math.round(o.zufrieden * 100)} %</b><span>Brot ${Math.round(((z && z.gedeckt.brot) ?? 1) * 100)} %, Wasser ${Math.round(((z && z.gedeckt.wasser) ?? 1) * 100)} %</span></div><div class="wert"><span>Steuern</span><b>+${komma((z && z.gold) || 0)}</b><span>Gold pro Minute</span></div>`;
+  }
+  const max = S.postenMaxStufe(o, p.b);
+  if (p.lvl > 0 && g.kosten) h += `<div class="wert"><span>Stufe</span><b>${p.lvl} / ${S.maxStufe(p.b)}</b>${max < S.maxStufe(p.b) ? `<span>bis ${max} im Dorf</span>` : ''}</div>`;
+  if (g.arbeiter && p.lvl > 0) { const a = S.postenVerteilen(o).arbeit[pid] || { hat: 0, bedarf: 0 }; h += `<div class="wert"><span>Arbeiter</span><b>${a.hat} / ${a.bedarf}</b></div><div class="wert"><span>${esc(warenName(g.ware))}</span><b>+${komma((z && z.proBetrieb[pid]) || 0)}</b><span>pro Minute</span></div>`; }
+  if (g.einwohner && p.lvl > 0) h += `<div class="wert"><span>Bewohner</span><b>${g.einwohner[p.lvl - 1]}</b></div>`;
+  if (g.versorgt && p.lvl > 0) h += `<div class="wert"><span>Versorgt</span><b>${g.versorgt[p.lvl - 1]}</b><span>Einwohner</span></div><div class="wert"><span>Ganzes Dorf</span><b>${S.postenDienst(o, g.dienst)} / ${S.postenEinwohner(o)}</b></div>`;
+  h += '</div>';
+  if (p.b === 'vogtei') { h += postenAuftragHtml(id); h += `<button class="knopf zweit" data-handelpanel="${id}">Handel und Karren</button>`; return h; }
+  if (g.arbeiter) h += `<p class="text">Braucht Werkzeug aus der Hauptstadt: ${komma(D.CFG.reich.werkzeugJeWare * 100)} je 100 ${esc(warenName(g.ware))}.</p>`;
+  const wort = 'Stufe';
+  if (p.bau) h += `<h3>${p.lvl ? 'Ausbau auf ' + wort + ' ' + p.bau.ziel : 'Wird gebaut'}</h3><div class="zeile" style="grid-template-columns:1fr auto"><div class="balken"><i style="width:${(1 - p.bau.rest / Math.max(1, p.bau.gesamt)) * 100}%"></i></div><span>noch ${dauer(p.bau.rest)}</span></div>`;
+  else if (g.kosten && p.lvl < S.maxStufe(p.b)) {
+    const k = S.kosten(p.b, p.lvl + 1, s), f = S.kannPostenAusbauen(s, id, pid);
+    h += `<h3>Ausbau auf Stufe ${p.lvl + 1}</h3><div class="kosten">${kostenHtml(k)}<span>${ico('uhr')}${dauer(S.bauzeit(p.b, p.lvl + 1))}</span></div><button class="knopf" data-a="ausbau" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Ausbauen'}</button>`;
+  } else if (g.kosten) h += `<p class="text ok">Höchste Stufe erreicht.</p>`;
+  if (g.arbeiter && p.lvl > 0) h += `<button class="knopf zweit" data-a="pause">${p.pause ? 'Weiterarbeiten lassen' : 'Pausieren (Arbeiter gehen woanders hin)'}</button>`;
+  { const f = S.kannPostenAbreissen(s, id, pid); h += `<button class="knopf zweit abriss" data-a="abreissen" ${f ? 'disabled' : ''}>${f && f !== 'Wird gerade gebaut' ? 'Abreißen: ' + esc(f) : 'Abreißen'}</button>`; }
+  return h;
+}
+function postenLagerHtml() {
+  const id = ui.ort, o = PO(), cap = S.postenLager(o), z = o.zuletzt || { prod: {}, aus: {}, ein: {}, verbraucht: {} };
+  let h = '';
+  for (const w of [...S.postenAus(id, o), ...S.POSTEN_EIN]) {
+    const n = (z.prod[w] || 0) + (z.ein[w] || 0) - (z.aus[w] || 0) - (z.verbraucht[w] || 0);
+    h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(warenName(w))}</span><div class="balken"><i class="${n < -0.05 ? 'rot' : ''}" style="width:${Math.min(100, o.waren[w] / cap * 100)}%"></i></div><span>${zahl(o.waren[w])} · ${n >= -0.05 ? '+' : '−'}${komma(Math.abs(n))}/min</span></div>`;
+  }
+  h += `<p class="text">Platz pro Ware im ${esc(D.POSTEN[id].name)}: ${zahl(cap)}. Gold, Baustoffe und alles andere liegen in der Hauptstadt.</p>`;
+  if (o.waren.brot < 1 && S.postenEinwohner(o) > 0) h += `<p class="text warnung">Kein Brot im Dorf: Die Leute sind unzufrieden und arbeiten langsamer.${s.waren.brot < 1 ? ' In der Hauptstadt ist kein Brot übrig: baue dort mehr Bäckereien.' : ''}</p>`;
+  return h + handelHtml(id);
+}
+function postenKroneHtml() {
+  const id = ui.ort, o = PO();
+  return `<div class="werte"><div class="wert"><span>Ort</span><b>${esc(D.POSTEN[id].name)}</b></div><div class="wert"><span>Stufe</span><b>${o.stufe} / 5</b></div></div>` + postenAuftragHtml(id) + `<p class="text">Den Auftrag der Krone für dein Reich findest du in der Hauptstadt.</p><button class="knopf zweit" data-reise="haupt">Zur Hauptstadt</button>`;
+}
+// Gründung fertig: kurze Meldung
+let gruendungStand = null;
+function gruendungPruefen() {
+  const jetzt = Object.keys(s.reich.posten).filter(id => !s.reich.posten[id].gruendung).join(',');
+  if (gruendungStand !== null && jetzt !== gruendungStand) {
+    const neu = jetzt.split(',').filter(x => x && !gruendungStand.split(',').includes(x));
+    for (const id of neu) dialog(`${D.POSTEN[id].name} gegründet!`, `<p class="text">Die ersten Siedler sind angekommen. Baue Katen, einen Brunnen und Betriebe. Tippe auf der Reichskarte auf ${esc(D.POSTEN[id].name)}, um hinzureisen.</p>${id === 'fischerdorf' ? '<p class="text">Ab jetzt wünschen sich deine Bürger Fisch. Patrizierhäuser mit Fisch wachsen zum Adelshof.</p>' : ''}`);
+  }
+  gruendungStand = jetzt;
+}
 
 // ---------- Meldungen ----------
 let toastZeit;
@@ -664,13 +921,28 @@ function willkommen(z) {
   dialog('Willkommen zurück!', `<p>Du warst ${dauer(z.weg)} weg.${z.gekappt ? ` Deine Siedlung hat davon ${D.CFG.offlineMaxStunden} Stunden weitergearbeitet.` : ''}</p><div class="kosten">${plus || 'Nichts Neues.'}</div>`);
 }
 
+function postenAufstieg() {
+  const id = ui.ort === 'reich' || ui.ort === 'haupt' ? ui.handelOrt : ui.ort, f = S.postenAufsteigen(s, id);
+  if (f) return toast(f);
+  const o = S.posten(s, id), P = D.POSTEN[id];
+  dialog(`${P.name}: Stufe ${o.stufe}!`, `<p class="text">Ein neuer Bauplatz ist frei, und Betriebe lassen sich jetzt bis Stufe ${o.stufe} ausbauen.</p>${P.ware2 && o.stufe === P.ware2Ab ? `<p class="text">Am Berg ist Platz für eine Erzmine: ${esc(P.name)} schickt jetzt auch Erz.</p>` : ''}`);
+  lokalSpeichern(); allesNeu();
+}
+function postenAbrissFragen(pid) {
+  const o = PO(), p = o.plaetze[pid]; if (!p || S.kannPostenAbreissen(s, ui.ort, pid)) return;
+  const name = D.GEBAEUDE[p.b].name, r = S.postenAbrissErstattung(s, ui.ort, pid);
+  dialog(name + ' abreißen?', `<p>Der Platz wird sofort frei. Die Hälfte der Baustoffe kommt zurück in die Hauptstadt (kein Gold):</p><div class="kosten">${Object.keys(r).length ? kostenHtml(r) : 'nichts'}</div>`, 'Abreißen', () => {
+    const f = S.postenAbreissen(s, ui.ort, pid); if (f) { toast(f); return; }
+    toast(name + ' abgerissen'); lokalSpeichern(); schliessen();
+  });
+}
 function aufstieg() {
   const alt = S.rang(s).name, f = S.aufsteigen(s);
   if (f) return toast(f);
   const R = S.rang(s), neu = Object.values(D.GEBAEUDE).filter(g => g.ab === s.rang).map(g => g.name);
   const land = Object.values(D.GEBIETE).filter(g => g.ab === s.rang && !g.gesperrt).map(g => g.name);
   schliessen();
-  dialog(`Dein ${alt} ist jetzt ein ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 5 ? `<p>Die Krone ist dein! Deine Burg thront über dem Land. Weitere Aufträge, Großbauten und Tochterstädte kommen mit späteren Updates.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p><p>Im Rathaus kannst du jetzt Feste ausrufen. Ab jetzt kann es auch brennen oder eine Missernte geben: Feuerwache und Brunnen schützen davor.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p><p>Ab jetzt spürst du die Jahreszeiten: Im Winter tragen die Felder weniger und die Häuser heizen mit Holz. Ab und zu kommt ein Wanderhändler an den Markt.</p>` : ''}`);
+  dialog(`${['Weiler', 'Dorf', 'Marktflecken'].includes(alt) ? 'Dein' : 'Deine'} ${alt} ist jetzt ${['Dorf', 'Marktflecken'].includes(R.name) ? 'ein' : 'eine'} ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 6 ? `<p>Du bist Kaiser! Drei Tochterstädte versorgen deine Hauptstadt, Karren ziehen durch das ganze Reich.</p>` : s.rang >= 5 ? `<p>Die Krone ist dein! Jetzt beginnt das Reich: Über den Reiter <b>Reich</b> gründest du Tochterstädte, zuerst ein Fischerdorf an der Küste. Ochsenkarren bringen Fisch, Wein und Salz in die Hauptstadt.</p><p>Der neue Auftrag der Krone führt dich zum Kaiser.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p><p>Im Rathaus kannst du jetzt Feste ausrufen. Ab jetzt kann es auch brennen oder eine Missernte geben: Feuerwache und Brunnen schützen davor.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p><p>Ab jetzt spürst du die Jahreszeiten: Im Winter tragen die Felder weniger und die Häuser heizen mit Holz. Ab und zu kommt ein Wanderhändler an den Markt.</p>` : ''}`);
   lokalSpeichern();
 }
 
@@ -711,11 +983,12 @@ function schleife() {
   S.vorspulen(s, dt, 5); s.t = jetzt;
   const nachher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau]));
   if (vorher !== nachher) { allesNeu(); if (ui.reiter === 'info') blattZeichnen(); }
+  else if (imPosten() && takt % 4 === 0 && kartenSignatur() !== kartenStand) karteZeichnen();
   takt++;
   // Neuer Überfall-Bericht: kurze Szene am Tor, danach der Bericht
   const u = s.ueberfall;
   if (u && u.ungelesen > 0 && !ui.kampf && $('dialog').hidden && !document.hidden) {
-    ui.kampf = Date.now(); const t = TOR(); zentrieren(t.x, t.y + 10); karteZeichnen();
+    if (ui.ort === 'haupt') { ui.kampf = Date.now(); const t = TOR(); zentrieren(t.x, t.y + 10); karteZeichnen(); } else ui.kampf = Date.now() - 4000;
   } else if (ui.kampf && Date.now() - ui.kampf > 3500) {
     const neu = u.berichte.slice(0, u.ungelesen); u.ungelesen = 0; ui.kampf = null; karteZeichnen();
     dialog(neu.length > 1 ? 'Berichte von der Stadtmauer' : (neu[0].sieg ? 'Angriff abgewehrt!' : 'Überfall!'), neu.map(berichtZeile).join('') + (neu.some(b => b.schaden) ? '<p>Beschädigte Betriebe stehen still. Tippe sie an, um sie zu reparieren.</p>' : ''));
@@ -727,6 +1000,7 @@ function schleife() {
     else if (takt % 4 === 0 && $('dialog').hidden && !ui.kampf) jahreszeitMelden();
   }
   if (takt % 2 === 0) hudZeichnen();
+  if (takt % 4 === 2 && $('dialog').hidden) gruendungPruefen();
   if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte') blattZeichnen(); }
   if (takt % 40 === 0) lokalSpeichern();
   if (takt % 120 === 0) kontoSpeichern();
@@ -744,6 +1018,6 @@ function starten(hot) {
   kontoVerbinden();
   window.claude?.hot?.snapshot?.(() => ({ s }));
 }
-window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen };
+window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen, ortWechseln, stadtTippen };
 window.claude?.hot?.ready ? window.claude.hot.ready(starten) : starten(window.claude?.hot?.data ?? null);
 }

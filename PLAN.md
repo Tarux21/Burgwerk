@@ -1,6 +1,6 @@
 # Burgwerk – Spielplan
 
-Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen. Du gründest als Bürgermeister eine neue Siedlung, baust Warenketten auf, hältst die Bewohner zufrieden und baust eine Burg. Am Ende wirst du König und regierst ein wachsendes Reich aus mehreren Städten.
+Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen. Du gründest als Bürgermeister eine neue Siedlung, baust Warenketten auf, hältst die Bewohner zufrieden und baust eine Burg. Als König gründest du Außenposten, verbindest sie mit Ochsenkarren und steigst zum Kaiser auf.
 
 ## Eckdaten
 
@@ -117,10 +117,9 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 
 ## Tochterstädte und Handel
 
-- Ab dem Rang „Stadt“ kannst du Tochterstädte gründen: Fischerdorf (Küste), Bergstadt (Salz und Erz), Weinort (Hänge). Weitere können später dazukommen.
-- Jede ist eine volle Stadt auf einer eigenen, kleineren Karte mit Rängen, Wünschen und Bauplätzen. Jede hat eine Spezialität und kann bis zur Königsstadt wachsen.
-- Die Städte sind aufeinander angewiesen. Das Fischerdorf braucht Werkzeug aus der Hauptstadt und Salz aus der Bergstadt, die Bergstadt braucht Brot und Fisch.
-- **Handelsrouten:** Im Kontor legst du fest, was wohin geht, zum Beispiel „Fischerdorf → Hauptstadt: 20 Fisch“. Ochsenkarren oder Schiffe fahren mit Fahrzeit. Auf einer Reichskarte sieht man sie fahren. Mehr Karren bedeuten mehr Durchsatz.
+- Als König gründest du nacheinander drei Außenposten: Fischerdorf (Fisch), Weinort (Wein), Bergstadt (Salz, ab Stufe 3 auch Erz).
+- Jeder Außenposten ist ein kleines Dorf auf eigener Karte mit Vogtei, Katen, Brunnen und seinem Betrieb. Er wächst in 5 Stufen über kleine Aufträge.
+- Die Außenposten brauchen Brot und Werkzeug aus der Hauptstadt. Ochsenkarren fahren mit Fahrzeit hin und her, auf der Reichskarte sieht man sie fahren.
 
 ## Endspiel (ohne Prestige-Neustart)
 
@@ -199,6 +198,18 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Überfälle:** auch wenn du weg bist, aber höchstens einer pro Abwesenheit. Abstand 8–16 Stunden (vorher 4–8).
 - **Dauer laut Balance-Bot (bis König, mit Jahreszeiten):** 2 Besuche am Tag: Residenzstadt nach 22 Tagen, König nach 30,5 Tagen. Alle 6 Stunden: 18,3 und 28,1 Tage. Alle 2 Stunden: 8,2 und 13,4 Tage. Die Aufträge mussten dafür nicht schwerer werden. Feste und Händler sind im Bot nicht mitgerechnet.
 
+## Entscheidungen für das Reich
+
+- **Form:** Außenposten statt voller Städte; erst ab König; Handel wie beim Markt (pro Ware Nie / ½ / alles); Reichskarte auf Pergament.
+- **Reihenfolge:** Fischerdorf → Weinort (ab Fischerdorf Stufe 2) → Bergstadt (ab Weinort Stufe 2). Die Gründung kostet Gold, Bretter, Stein und Werkzeug aus der Hauptstadt und dauert 4–8 Stunden.
+- **Stufen:** 5 Stufen, je ein kleiner Auftrag (Einwohner, gelieferte Waren, Zufriedenheit oder Karren). Betriebe können höchstens so hoch ausgebaut werden wie die Stufe des Außenpostens.
+- **Versorgung:** Katen brauchen Brot (0,05 je Einwohner und Minute) und Wasser; Betriebe nutzen Werkzeug ab (0,02 je Ware), ohne Werkzeug arbeiten sie halb so schnell. Steuern gehen in die Hauptstadt.
+- **Karren:** werden im Kontor gekauft, beliebig viele, jeder weitere teurer. Ein Karren fasst 100 Waren; Durchsatz je nach Fahrzeit (10, 15 oder 20 Minuten).
+- **Jahreszeiten** gelten überall; Überfälle und Unglücke nur in der Hauptstadt.
+- **Fisch:** neuer Wunsch der Häuser ab König. Mit Fisch wachsen Patrizierhäuser zum **Adelshof**.
+- **Ziel von Jahr 2:** der Kaisertitel (Rang Kaiserstadt). Auftrag: drei Außenposten auf Stufe 5, 4 Adelshöfe, 500 Einwohner, 85 % Zufriedenheit, 1 Million Waren aus dem Reich. Großbauten kommen später.
+- **Dauer laut Balance-Bot:** 2 Besuche am Tag: König nach 30,5 Tagen, Fischerdorf Stufe 5 nach 46, Weinort nach 50, Bergstadt nach 55, Kaiser nach 56,5 Tagen. Alle 6 Stunden: König 28,1, Kaiser 56,2 Tage. Alle 2 Stunden: König 13,4, Kaiser 36 Tage. Der Bot kauft Karren, sobald das Lager im Außenposten voll wird, und verkauft Überschüsse am Markt.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -208,8 +219,8 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 3. **Eisen und Verteidigung:** Erzmine, Köhlerei, Schmelze, Schmiede, Kaserne, Überfälle, Burgabschnitte.
 3b. **Residenzstadt (vorgezogen):** Burghügel, Burg als Großbau, Kontor mit Wein und Salz, Badehaus, Patrizierhaus, fremdes Heer, Auftrag zum König.
 4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste, Feuerwache. *Erledigt.*
-5. **Reich:** Tochterstädte, Kontor, Handelsrouten, Reichskarte.
-6. **Endspiel:** Königstitel, Großbauten, Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
+5. **Reich:** Außenposten, Ochsenkarren, Handel, Reichskarte, Fisch und Adelshof, Kaisertitel. *Erledigt.*
+6. **Endspiel:** Großbauten, Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
 
 ## Noch offen, wird später entschieden
 

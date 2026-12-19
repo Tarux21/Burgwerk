@@ -1,13 +1,13 @@
 // Burgwerk – Spiellogik ohne Anzeige. Läuft im Browser und in Node (Tests, Balance).
 (function (root) {
 const D = typeof module !== 'undefined' ? require('./daten.js') : root.DATEN;
-const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE } = D;
+const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE } = D;
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
     gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
     uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 },
-    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis() };
+    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 } };
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
   return s;
@@ -35,6 +35,10 @@ function pruefen(s, jetzt) {
   if (!s.gemeldet || typeof s.gemeldet !== 'object') s.gemeldet = { vor: -1, beginn: -1 };
   if (!s.ereignis || typeof s.ereignis !== 'object') s.ereignis = neuesEreignis();
   { const e = neuesEreignis(); for (const k in e) if (s.ereignis[k] === undefined) s.ereignis[k] = e[k]; if (!Array.isArray(s.ereignis.effekte)) s.ereignis.effekte = []; }
+  if (!s.reich || typeof s.reich !== 'object' || !s.reich.posten) s.reich = { posten: {}, karrenGekauft: 0 };
+  if (typeof s.reich.karrenGekauft !== 'number') s.reich.karrenGekauft = 0;
+  for (const id in s.reich.posten) if (!POSTEN[id]) delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
+  if (typeof s.gesamt.geliefert !== 'number') s.gesamt.geliefert = 0;
   delete s._offline;
   for (const id in s.plaetze) if (!GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
   s.v = CFG.version;
@@ -44,6 +48,12 @@ function pruefen(s, jetzt) {
 const platz = id => PLAETZE.find(p => p.id === id);
 const stufe = (arr, lvl) => (arr && lvl > 0 ? arr[Math.min(lvl, arr.length) - 1] : 0);
 const rang = s => RAENGE[s.rang] || RAENGE[0];
+// Fisch zählt erst als Wunsch, wenn das Fischerdorf steht; die übrigen Wünsche rücken dafür etwas zusammen
+function fischAktiv(s) { const o = s.reich && s.reich.posten.fischerdorf; return s.rang >= CFG.reich.ab && !!o && !o.gruendung; }
+function wuensche(s) {
+  const w = rang(s).wuensche; if (!fischAktiv(s)) return w;
+  const fw = CFG.reich.fischWunsch, r = {}; for (const k in w) r[k] = w[k] * (1 - fw); r.fisch = fw; return r;
+}
 
 function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerhaus.platzLager, l ? l.lvl : 1) * (1 + effektSumme(s, 'lager')); }
 
@@ -64,11 +74,12 @@ function istFachwerk(p) { return p.b === 'huette' && !!p.fw; }
 function istBuergerhaus(p) { return p.b === 'huette' && !!p.bh; }
 function istSteinhaus(p) { return p.b === 'huette' && !!p.sh; }
 function istPatrizierhaus(p) { return p.b === 'huette' && !!p.ph; }
-function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.ph ? g.einwohner5 : p.sh ? g.einwohner4 : p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
-const HAUS_F = ['fw', 'bh', 'sh', 'ph'], HAUS_HZ = ['hz', 'hz2', 'hz3', 'hz4'];
+function istAdelshof(p) { return p.b === 'huette' && !!p.ah; }
+function hausEinwohner(p) { const g = GEBAEUDE[p.b]; return stufe(p.ah ? g.einwohner6 : p.ph ? g.einwohner5 : p.sh ? g.einwohner4 : p.bh ? g.einwohner3 : p.fw ? g.einwohner2 : g.einwohner, p.lvl); }
+const HAUS_F = ['fw', 'bh', 'sh', 'ph', 'ah'], HAUS_HZ = ['hz', 'hz2', 'hz3', 'hz4', 'hz5'];
 // Welche Hausstufe gerade zählt: die nächste, die wachsen kann, sonst die höchste erreichte
 function hausZiel(p, R) {
-  const F = HAUS_F, W = [R.haus, R.haus2, R.haus3, R.haus4];
+  const F = HAUS_F, W = [R.haus, R.haus2, R.haus3, R.haus4, R.haus5];
   for (let k = 0; k < F.length; k++) if (W[k] && !p[F[k]] && (k === 0 || p[F[k - 1]])) return k;
   let k = 0; while (k < F.length - 1 && W[k + 1] && p[F[k + 1]]) k++;
   return k;
@@ -136,6 +147,7 @@ function raten(s) {
   for (const id in arbeit) { const p = s.plaetze[id], a = arbeit[id]; if (!GEBAEUDE[p.b].ware) continue; moeglich[id] = a.bedarf && !p.kaputt ? stufe(GEBAEUDE[p.b].prod, p.lvl) * a.hat / a.bedarf * f * (JZ.felderWaren.includes(GEBAEUDE[p.b].ware) ? ff : 1) * seuche : 0; }
   const ew = einwohner(s), verbrauch = {}, v = rang(s).verbrauch || {};
   for (const w in v) verbrauch[w] = ew * v[w];
+  if (fischAktiv(s)) verbrauch.fisch = ew * CFG.reich.fischVerbrauch;
   if (heizen(s)) verbrauch.holz = (verbrauch.holz || 0) + ew * JZ.heizholz;
   return { arbeit, frei, ew, moeglich, verbrauch };
 }
@@ -179,6 +191,8 @@ function schritt(s, dt) {
       prod[g.ware] += menge / m; proBetrieb[id] = menge / m;
     }
   }
+  // Reich: Außenposten arbeiten, Karren bringen Waren hin und her
+  reichSchritt(s, dt, cap);
   // Kontor: Fernhändler verkaufen Wein und Salz bis zur eingestellten Grenze
   let kontorGold = 0; const kontorKauf = {};
   let kauf = 0; for (const id in s.plaetze) { const p = s.plaetze[id]; if (p.b === 'kontor') kauf += stufe(GEBAEUDE.kontor.kauf, p.lvl); }
@@ -194,7 +208,7 @@ function schritt(s, dt) {
     s.gesamt.kontor = (s.gesamt.kontor || 0) + kontorGold;
   }
   // Verbrauch und Wünsche
-  const ew = r.ew, wunsch = rang(s).wuensche, gedeckt = {}, verbraucht = {};
+  const ew = r.ew, wunsch = wuensche(s), gedeckt = {}, verbraucht = {};
   for (const w in r.verbrauch) {
     const bedarf = r.verbrauch[w] * m, genommen = Math.min(bedarf, s.waren[w]);
     s.waren[w] -= genommen; verbraucht[w] = genommen / m;
@@ -245,7 +259,7 @@ function schritt(s, dt) {
   if (R.haus) {
     const F = HAUS_F, HZ = HAUS_HZ, N = F.length, brauch = [];
     let acc = [];
-    for (const ws of [R.haus, R.haus2, R.haus3, R.haus4]) { acc = ws && acc ? acc.concat(ws) : null; brauch.push(acc); }
+    for (const ws of [R.haus, R.haus2, R.haus3, R.haus4, R.haus5]) { acc = ws && acc ? acc.concat(ws) : null; brauch.push(acc); }
     const n = brauch.map(ws => ws ? Math.floor(Math.min(...ws.map(anteilVon)) * hs.length + 1e-9) : 0);
     const fehlt = (ws, i, k) => i < k ? null : ws.reduce((x, w) => anteilVon(w) < anteilVon(x) ? w : x, ws[0]);
     hs.forEach((id, i) => {
@@ -524,6 +538,198 @@ function fest(s, id) {
   return null;
 }
 
+// ---------- Reich: Außenposten ----------
+const RC = CFG.reich;
+function postenPruefen(o, id) {
+  const P = POSTEN[id];
+  if (!o.plaetze) o.plaetze = {};
+  if (!o.waren) o.waren = {};
+  for (const w of [P.ware, P.ware2, 'brot', 'werkzeug']) if (w && typeof o.waren[w] !== 'number') o.waren[w] = 0;
+  if (!o.handel) o.handel = {};
+  if (!o.gesamt) o.gesamt = { geliefert: 0 };
+  if (typeof o.gesamt.geliefert !== 'number') o.gesamt.geliefert = 0;
+  if (typeof o.stufe !== 'number') o.stufe = 1;
+  if (typeof o.karren !== 'number') o.karren = 1;
+  if (typeof o.zufrieden !== 'number') o.zufrieden = 0.5;
+  for (const pid in o.plaetze) if (!GEBAEUDE[o.plaetze[pid].b]) delete o.plaetze[pid];
+  return o;
+}
+const posten = (s, id) => s.reich && s.reich.posten[id];
+const postenFertig = (s, id) => { const o = posten(s, id); return !!o && !o.gruendung; };
+function postenPlatz(id, pid) { return POSTEN[id] && POSTEN[id].plaetze.find(p => p.id === pid); }
+function postenPlatzOffen(o, pl) { return !pl.ab || o.stufe >= pl.ab; }
+function postenLager(o) { return stufe(RC.lager, o.stufe); }
+// Was der Posten schickt (aus) und was er holt (ein)
+function postenAus(id, o) { const P = POSTEN[id]; return P.ware2 && o && o.stufe >= P.ware2Ab ? [P.ware, P.ware2] : [P.ware]; }
+const POSTEN_EIN = ['brot', 'werkzeug'];
+function handelStufe(o, w) { return o.handel[w] ?? (POSTEN_EIN.includes(w) ? 1 : 2); }
+function postenEinwohner(o) { let n = 0; for (const pid in o.plaetze) { const p = o.plaetze[pid], g = GEBAEUDE[p.b]; if (g.einwohner) n += stufe(g.einwohner, p.lvl); } return n; }
+function postenDienst(o, art) { let n = 0; for (const pid in o.plaetze) { const p = o.plaetze[pid], g = GEBAEUDE[p.b]; if (g.dienst === art) n += stufe(g.versorgt, p.lvl); } return n; }
+function postenVerteilen(o) {
+  let frei = postenEinwohner(o);
+  const ids = Object.keys(o.plaetze).filter(pid => GEBAEUDE[o.plaetze[pid].b].arbeiter && o.plaetze[pid].lvl > 0).sort((a, b) => (GEBAEUDE[o.plaetze[a].b].prio - GEBAEUDE[o.plaetze[b].b].prio) || a.localeCompare(b));
+  const arbeit = {};
+  for (const pid of ids) { const p = o.plaetze[pid], bedarf = stufe(GEBAEUDE[p.b].arbeiter, p.lvl), hat = p.pause ? 0 : Math.min(bedarf, frei); frei -= hat; arbeit[pid] = { hat, bedarf }; }
+  return { arbeit, frei };
+}
+// Karren: jeder trägt "last" Waren je Strecke, hin und zurück. Rate = Waren pro Minute und Richtung.
+function karrenRate(id, o) { return o.karren * RC.last / (2 * POSTEN[id].fahrt / 60); }
+function karrenKosten(s) { const n = s.reich.karrenGekauft, K = RC.karren; return { gold: K.gold + K.goldPlus * n, bretter: K.bretter + K.brettPlus * n, werkzeug: K.werkzeug + K.werkzeugPlus * n }; }
+function kannKarrenKaufen(s, id) { if (!postenFertig(s, id)) return 'Erst gründen'; const k = karrenKosten(s); return bezahlbar(s, k) ? null : zuWenig(s, k); }
+function karrenKaufen(s, id) { const f = kannKarrenKaufen(s, id); if (f) return f; zahlen(s, karrenKosten(s)); s.reich.karrenGekauft++; posten(s, id).karren++; return null; }
+function handelSetzen(s, id, w, st) { const o = posten(s, id); if (o && (postenAus(id, o).includes(w) || POSTEN_EIN.includes(w)) && [0, 1, 2].includes(st)) o.handel[w] = st; }
+
+// Gründen: nacheinander, bezahlt aus der Hauptstadt
+function kannGruenden(s, id) {
+  const P = POSTEN[id]; if (!P) return 'Unbekannt';
+  if (posten(s, id)) return posten(s, id).gruendung ? 'Wird gerade gegründet' : 'Schon gegründet';
+  if (s.rang < RC.ab) return 'Ab Rang ' + RAENGE[RC.ab].name;
+  if (P.voraus) { const v = posten(s, P.voraus.posten); if (!v || v.gruendung || v.stufe < P.voraus.stufe) return 'Erst ' + POSTEN[P.voraus.posten].name + ' auf Stufe ' + P.voraus.stufe; }
+  if (!bezahlbar(s, P.kosten)) return zuWenig(s, P.kosten);
+  return null;
+}
+function gruenden(s, id) {
+  const f = kannGruenden(s, id); if (f) return f;
+  zahlen(s, POSTEN[id].kosten);
+  s.reich.posten[id] = postenPruefen({ gruendung: { rest: POSTEN[id].zeit, gesamt: POSTEN[id].zeit }, plaetze: { v: { b: 'vogtei', lvl: 1, bau: null, pause: false }, a1: { b: 'kate', lvl: 1, bau: null, pause: false } } }, id);
+  return null;
+}
+// Bauen im Außenposten (bezahlt aus der Hauptstadt)
+function postenGebaeudeErlaubt(b) { const g = GEBAEUDE[b]; return !!g && !g.fest && (g.nur === 'posten' || !!g.posten); }
+function kannPostenBauen(s, id, pid, b) {
+  const o = posten(s, id), pl = postenPlatz(id, pid), g = GEBAEUDE[b];
+  if (!o || !pl || !g) return 'Unbekannt';
+  if (o.gruendung) return 'Wird gerade gegründet';
+  if (!postenGebaeudeErlaubt(b)) return 'Gibt es hier nicht';
+  if (!postenPlatzOffen(o, pl)) return 'Ab Stufe ' + pl.ab;
+  if (o.plaetze[pid]) return 'Platz ist belegt';
+  if (g.platz !== pl.typ) return 'Passt nicht auf diesen Platz';
+  if (!bezahlbar(s, kosten(b, 1))) return zuWenig(s, kosten(b, 1));
+  return null;
+}
+function postenBauen(s, id, pid, b) {
+  const f = kannPostenBauen(s, id, pid, b); if (f) return f;
+  zahlen(s, kosten(b, 1)); const zt = baumeister(s, bauzeit(b, 1));
+  posten(s, id).plaetze[pid] = { b, lvl: 0, bau: { ziel: 1, rest: zt, gesamt: zt }, pause: false };
+  return null;
+}
+// Betriebe lassen sich nur bis zur Stufe des Außenpostens ausbauen, Katen und Brunnen immer
+function postenMaxStufe(o, b) { return GEBAEUDE[b].ware ? Math.min(maxStufe(b), o.stufe) : maxStufe(b); }
+function kannPostenAusbauen(s, id, pid) {
+  const o = posten(s, id), p = o && o.plaetze[pid]; if (!p) return 'Leer';
+  const g = GEBAEUDE[p.b];
+  if (!g.kosten) return 'Kann nicht ausgebaut werden';
+  if (p.bau) return 'Wird gerade gebaut';
+  if (p.lvl >= maxStufe(p.b)) return 'Höchste Stufe erreicht';
+  if (p.lvl >= postenMaxStufe(o, p.b)) return 'Erst ' + POSTEN[id].name + ' auf Stufe ' + (p.lvl + 1);
+  const k = kosten(p.b, p.lvl + 1, s);
+  if (!bezahlbar(s, k)) return zuWenig(s, k);
+  return null;
+}
+function postenAusbauen(s, id, pid) {
+  const f = kannPostenAusbauen(s, id, pid); if (f) return f;
+  const p = posten(s, id).plaetze[pid], z = p.lvl + 1;
+  zahlen(s, kosten(p.b, z, s)); const zt = baumeister(s, bauzeit(p.b, z));
+  p.bau = { ziel: z, rest: zt, gesamt: zt };
+  return null;
+}
+function postenAbrissErstattung(s, id, pid) {
+  const p = posten(s, id).plaetze[pid], r = {}; if (!p) return r;
+  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l, s); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
+  for (const w in r) { r[w] = Math.floor(r[w] * CFG.abrissErstattung); if (!r[w]) delete r[w]; }
+  return r;
+}
+function kannPostenAbreissen(s, id, pid) {
+  const o = posten(s, id), p = o && o.plaetze[pid]; if (!p) return 'Leer';
+  if (GEBAEUDE[p.b].fest) return 'Kann nicht abgerissen werden';
+  if (p.bau) return 'Wird gerade gebaut';
+  return null;
+}
+function postenAbreissen(s, id, pid) {
+  const f = kannPostenAbreissen(s, id, pid); if (f) return f;
+  const r = postenAbrissErstattung(s, id, pid), max = lagerPlatz(s);
+  for (const w in r) s.waren[w] = Math.max(s.waren[w] || 0, Math.min(max, (s.waren[w] || 0) + r[w]));
+  delete posten(s, id).plaetze[pid];
+  return null;
+}
+function postenPause(s, id, pid) { const o = posten(s, id), p = o && o.plaetze[pid]; if (p && GEBAEUDE[p.b].arbeiter) p.pause = !p.pause; }
+// Stufen des Außenpostens: kleiner Auftrag je Stufe
+function postenAuftrag(s, id) {
+  const o = posten(s, id); if (!o || o.gruendung) return [];
+  const a = POSTEN_AUFTRAEGE[o.stufe - 1]; if (!a) return [];
+  const wert = k => k === 'einwohner' ? postenEinwohner(o) : k === 'zufrieden' ? Math.round(o.zufrieden * 100) : k === 'karren' ? o.karren : k === 'geliefert' ? Math.floor(o.gesamt.geliefert || 0) : 0;
+  return a.map(z => { const w = wert(z.id); return { ...z, wert: w, ok: w >= z.ziel }; });
+}
+function kannPostenAufsteigen(s, id) {
+  const o = posten(s, id); if (!o || o.gruendung) return 'Erst gründen';
+  if (o.stufe >= RC.plaetze.length) return 'Höchste Stufe erreicht';
+  if (!o.auftragFertig) return 'Auftrag noch nicht erfüllt';
+  return null;
+}
+function postenAufsteigen(s, id) { const f = kannPostenAufsteigen(s, id); if (f) return f; const o = posten(s, id); o.stufe++; o.auftragFertig = false; return null; }
+
+// Ein Spielschritt für alle Außenposten. cap = Lagerplatz der Hauptstadt.
+function reichSchritt(s, dt, cap) {
+  if (!s.reich) return;
+  const m = dt / 60;
+  for (const id of Object.keys(s.reich.posten).sort()) {
+    const o = s.reich.posten[id];
+    if (o.gruendung) { o.gruendung.rest -= dt; if (o.gruendung.rest <= 0) o.gruendung = null; else continue; }
+    for (const pid in o.plaetze) { const p = o.plaetze[pid]; if (p.bau) { p.bau.rest -= dt; if (p.bau.rest <= 0) { p.lvl = p.bau.ziel; p.bau = null; } } }
+    const ocap = postenLager(o), { arbeit } = postenVerteilen(o), ew = postenEinwohner(o);
+    // Produktion: Jahreszeit (Fisch und Wein), Zufriedenheit, Werkzeug
+    const saison = s.rang >= JZ.ab ? JZ.felder[jahreszeit(s).idx] : 1;
+    const moegl = {}; let summe = 0;
+    for (const pid in arbeit) {
+      const p = o.plaetze[pid], g = GEBAEUDE[p.b], a = arbeit[pid];
+      moegl[pid] = a.bedarf && !p.pause ? stufe(g.prod, p.lvl) * a.hat / a.bedarf * (g.ware === 'fisch' || g.ware === 'wein' ? saison : 1) * (0.5 + 0.5 * o.zufrieden) : 0;
+      summe += moegl[pid];
+    }
+    const wzBedarf = summe * m * RC.werkzeugJeWare, wzAnteil = wzBedarf > 0 ? Math.min(1, o.waren.werkzeug / wzBedarf) : 1;
+    const wzFaktor = RC.ohneWerkzeug + (1 - RC.ohneWerkzeug) * wzAnteil;
+    const prod = {}, proBetrieb = {}, zustand = {};
+    let wzVerbrauch = 0;
+    for (const pid of Object.keys(arbeit).sort()) {
+      const p = o.plaetze[pid], g = GEBAEUDE[p.b];
+      if (p.pause) { zustand[pid] = 'pause'; proBetrieb[pid] = 0; continue; }
+      let menge = moegl[pid] * m * wzFaktor;
+      const frei = Math.max(0, ocap - (o.waren[g.ware] || 0));
+      if (menge > 0 && frei < menge * 0.999) zustand[pid] = 'voll';
+      else if (wzAnteil < 0.999 && menge > 0) zustand[pid] = 'mangel:werkzeug';
+      else if (moegl[pid] === 0) zustand[pid] = 'arbeiter';
+      menge = Math.min(menge, frei);
+      o.waren[g.ware] = (o.waren[g.ware] || 0) + menge; prod[g.ware] = (prod[g.ware] || 0) + menge / m; proBetrieb[pid] = menge / m;
+      wzVerbrauch += menge * RC.werkzeugJeWare;
+    }
+    o.waren.werkzeug = Math.max(0, o.waren.werkzeug - wzVerbrauch);
+    // Bewohner: Brot und Wasser
+    const brotBedarf = ew * RC.brotJeEinwohner * m, brot = Math.min(brotBedarf, o.waren.brot);
+    o.waren.brot -= brot;
+    const gedeckt = { brot: brotBedarf > 0 ? brot / brotBedarf : 1, wasser: ew ? Math.min(1, postenDienst(o, 'wasser') / ew) : 1 };
+    const ziel = 0.6 * gedeckt.brot + 0.4 * gedeckt.wasser;
+    o.zufrieden += (ziel - o.zufrieden) * Math.min(1, dt / CFG.zufriedenheitTraegheit);
+    const gold = ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * o.zufrieden) * m;
+    s.gold += gold; s.gesamt.gold += gold;
+    // Ochsenkarren: hin zur Hauptstadt und zurück, in jede Richtung bis zu "rate" Waren
+    const rate = karrenRate(id, o) * m, aus = {}, ein = {};
+    const fahren = (liste, hat, platz) => {
+      const will = {}; let n = 0;
+      for (const w of liste) { const x = Math.max(0, Math.min(hat(w), platz(w))); if (x > 0) { will[w] = x; n += x; } }
+      const f = n > rate ? rate / n : 1, r = {};
+      for (const w in will) r[w] = will[w] * f;
+      return r;
+    };
+    const ausListe = postenAus(id, o).filter(w => RC.grenzeAus[handelStufe(o, w)] != null);
+    const raus = fahren(ausListe, w => o.waren[w] - RC.grenzeAus[handelStufe(o, w)] * ocap, w => cap - s.waren[w]);
+    for (const w in raus) { o.waren[w] -= raus[w]; s.waren[w] += raus[w]; o.gesamt.geliefert += raus[w]; s.gesamt.geliefert = (s.gesamt.geliefert || 0) + raus[w]; aus[w] = raus[w] / m; }
+    const einListe = POSTEN_EIN.filter(w => RC.grenzeEin[handelStufe(o, w)] != null);
+    const rein = fahren(einListe, w => s.waren[w], w => RC.grenzeEin[handelStufe(o, w)] * ocap - o.waren[w]);
+    for (const w in rein) { s.waren[w] -= rein[w]; o.waren[w] += rein[w]; ein[w] = rein[w] / m; }
+    o.zuletzt = { prod, proBetrieb, zustand, aus, ein, gedeckt, gold: gold / m, ew, verbraucht: { brot: brot / m, werkzeug: wzVerbrauch / m } };
+    if (!o.auftragFertig) { const a = postenAuftrag(s, id); if (a.length && a.every(z => z.ok)) o.auftragFertig = true; }
+  }
+}
+
 // Aufträge und Aufstieg
 function auftrag(s) {
   const a = AUFTRAEGE[s.rang]; if (!a) return [];
@@ -535,6 +741,8 @@ function auftrag(s) {
     if (id === 'buergerhaus') return hauser(s).filter(h => s.plaetze[h].bh).length;
     if (id === 'steinhaus') return hauser(s).filter(h => s.plaetze[h].sh).length;
     if (id === 'patrizierhaus') return hauser(s).filter(h => s.plaetze[h].ph).length;
+    if (id === 'adelshof') return hauser(s).filter(h => s.plaetze[h].ah).length;
+    if (id === 'postenStufe5') return Object.values(s.reich.posten).filter(o => !o.gruendung && o.stufe >= 5).length;
     if (id === 'burg') return burgStufe(s);
     if (id === 'verteidigung') return verteidigung(s);
     if (id === 'gebiete') return Object.values(s.gebiete).filter(g => g.fertig).length;
@@ -573,6 +781,9 @@ const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schrit
   kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, istPatrizierhaus, marktSetzen, kontorSetzen, burgStufe, burgBonus, maxStufe, hausZiel,
   wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   jahreszeit, felderFaktor, heizen, effekte, effektSumme, effektFaktor, sitzungStart, ereignisTick, haendlerKommt, haendlerHandeln, unglueck, schutz, festKosten, kannFest, fest,
-  kannErschliessen, erschliessen, kannAufsteigen, aufsteigen };
+  kannErschliessen, erschliessen, kannAufsteigen, aufsteigen, istAdelshof, wuensche, fischAktiv,
+  posten, postenFertig, postenPlatz, postenPlatzOffen, postenLager, postenAus, POSTEN_EIN, handelStufe, postenEinwohner, postenDienst, postenVerteilen, karrenRate, karrenKosten, kannKarrenKaufen, karrenKaufen, handelSetzen,
+  kannGruenden, gruenden, postenGebaeudeErlaubt, kannPostenBauen, postenBauen, postenMaxStufe, kannPostenAusbauen, postenAusbauen, postenAbrissErstattung, kannPostenAbreissen, postenAbreissen, postenPause,
+  postenAuftrag, kannPostenAufsteigen, postenAufsteigen, reichSchritt };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
 })(this);
