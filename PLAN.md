@@ -223,6 +223,14 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Kaisertitel:** braucht zusätzlich einen fertigen Großbau (alle 5 Abschnitte).
 - **Bot (2 Besuche am Tag):** Kaiser weiter nach 56,5 Tagen. Gold beim Kaiser etwa 4–6 Mio. statt 21 Mio.; am knappsten um Tag 32 (etwa 0,6 Mio.). Die Kasse kostet als Stadt etwa 14 %, als Residenzstadt etwa 40 %, als König etwa 31 % der Steuern. Alle 6 Stunden: Kaiser nach 56,2 Tagen; alle 2 Stunden: 35,1 Tage.
 
+## Entscheidungen für die größere Karte
+
+- **Variante B „Höfe und Gärten“, über die ganze Fläche:** Die Hauptstadt nutzt jetzt den ganzen Platz innerhalb der Mauer. Die Stadtmitte ist nach Westen und auseinander gerückt (Abstände etwa 1,35 bis 1,8-fach), der Sumpf liegt locker in der Südwest-Ecke. Gebäude bleiben gleich groß.
+- **Höfe:** Jedes Gebäude steht auf einem Kieshof mit passendem Zubehör: Häuser mit Beet, Zaun und Blumen; Holzfäller mit Holzstoß, Steinbruch und Mine mit Steinen; Bauernhof und Mühle mit Feld und Heu; Handwerker, Fischer und Winzer mit Fässern; Dienste mit Bank und Blumen. Ohne Hof: Rathaus, Markt, Taverne, Mauer, Burg und Großbauten.
+- **Lücken:** Büsche, Obstbäume, Blumen und Tannen, fest verteilt. Wege führen zu jedem zugänglichen Bauplatz.
+- **Außenposten** sind 1,35-fach größer, die Fischer am Strand stehen weiter auseinander.
+- Man kann weiter herauszoomen, bis die ganze Stadt aufs Handy passt. Spielwerte und Balance ändern sich nicht.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.

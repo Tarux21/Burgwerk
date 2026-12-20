@@ -78,8 +78,8 @@ const NAV = [
 
 // ---------- Karte: Ansicht, Ziehen, Zoomen ----------
 const svg = $('karte'), welt = $('welt');
-let ansicht = { x: 80, y: 200, w: 440 };
-const GRENZEN = { haupt: [-420, 980, -440, 1200, 760], posten: [-120, 520, -60, 800, 520], reich: [-30, 430, -260, 860, 460] };
+let ansicht = { x: -55, y: 210, w: 440 };
+const GRENZEN = { haupt: [-800, 1250, -800, 1500, 1150], posten: [-232, 632, -228, 933, 700], reich: [-30, 430, -260, 860, 460] };
 const grenze = () => GRENZEN[ui.ort === 'haupt' || ui.ort === 'reich' ? ui.ort : 'posten'];
 function maxW() { const r = svg.getBoundingClientRect(), g = grenze(); return Math.min(g[4], (g[3] - g[2]) * Math.max(1, r.width) / Math.max(1, r.height)); }
 function ansichtSetzen() {
@@ -137,12 +137,20 @@ function blaseFuer(id) {
   return '';
 }
 function saisonIndex() { const jz = S.jahreszeit(s); return jz.aktiv ? jz.idx : -1; }
-const HAENDLER_ORT = { x: 300, y: 772 };
+const HAENDLER_ORT = { x: 165, y: 885 };
 function karteZeichnen() {
   if (ui.ort === 'reich') { reichZeichnen(); kartenStand = kartenSignatur(); return; }
   if (imPosten()) { postenZeichnen(); kartenStand = kartenSignatur(); return; }
   Gr.saison(saisonIndex());
   const teile = Gr.deko(D.PLAETZE);
+  // Höfe und Gärten unter den Gebäuden (nur Optik)
+  let hoefe = '';
+  D.PLAETZE.forEach((pl, i) => {
+    const p = s.plaetze[pl.id];
+    if (!p || !p.b || pl.typ === 'gross' || !(p.lvl > 0 || p.bau)) return;
+    const h = Gr.hof(p.b, D.GEBAEUDE[p.b].kat, pl.x, pl.y, i % 2 ? 1 : -1);
+    hoefe += h.grund; teile.push(...h.teile);
+  });
   const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
   for (const pl of D.PLAETZE) {
     const p = s.plaetze[pl.id];
@@ -186,7 +194,7 @@ function karteZeichnen() {
     schilder += `<g class="platz" data-g="${id}" transform="translate(${g.form.x},${g.form.y + 20})" ${strich}><rect x="-70" y="-60" width="140" height="70" fill="transparent" stroke="none"/>${Gr.gebietSchild(g.name, art, f)}</g>`;
   }
   const fertig = id => !!(s.gebiete[id] && s.gebiete[id].fertig);
-  welt.innerHTML = Gr.landschaft({ sumpfTrocken: fertig('sumpf'), erzberg: fertig('erzberg'), huegel: fertig('huegel'), saison: saisonIndex() }) + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
+  welt.innerHTML = Gr.landschaft({ sumpfTrocken: fertig('sumpf'), erzberg: fertig('erzberg'), huegel: fertig('huegel'), saison: saisonIndex(), plaetze: D.PLAETZE.filter(pl => !pl.gebiet || fertig(pl.gebiet)), hoefe }) + grenzen + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>' + schilder;
   Gr.saison(-1);
   kartenStand = kartenSignatur();
 }
@@ -207,7 +215,7 @@ function ueberfallSzene() {
     return [[ziel.y + 30, `<g class="kampf" transform="translate(${ziel.x},${ziel.y}) scale(2)" stroke="${F.st}" stroke-width="1.6"><g class="feinde">${feinde}</g>${eigene}<g class="funken"><path d="M20,-12l4,-6M24,-10l6,-2M18,-6l-5,-4" stroke="#ffcf3f" stroke-width="2"/></g></g>`]];
   }
   if (!u.kommt) return [];
-  const f = Math.max(0, Math.min(1, 1 - u.kommt.rest / D.CFG.ueberfall.vorwarnung)), x = -400 + (ziel.x + 400) * f, y = 1160 + (ziel.y - 1160) * f;
+  const f = Math.max(0, Math.min(1, 1 - u.kommt.rest / D.CFG.ueberfall.vorwarnung)), x = -760 + (ziel.x + 760) * f, y = 1500 + (ziel.y - 1500) * f;
   const feinde = [[0, 0], [14, 6], [-12, 10], [4, 16], [24, 14]].map(([a, b]) => figur(a, b, u.kommt.art)).join('');
   return [[y + 30, `<g class="anmarsch" transform="translate(${x.toFixed(0)},${y.toFixed(0)}) scale(2)" stroke="${F.st}" stroke-width="1.6">${feinde}</g>`]];
 }
@@ -775,9 +783,9 @@ function ortWechseln(o) {
   ansichten[ui.ort] = { ...ansicht };
   if (o === 'reich' && ui.ort !== 'reich') ui.stadt = ui.ort;
   ui.ort = o; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; ui.setzen = null; ui.stadtWahl = null;
-  ansicht = ansichten[o] ? { ...ansichten[o] } : o === 'haupt' ? { x: 80, y: 200, w: 440 } : o === 'reich' ? { x: -20, y: 0, w: 440 } : { x: 0, y: 150, w: 400 };
+  ansicht = ansichten[o] ? { ...ansichten[o] } : o === 'haupt' ? { x: -55, y: 210, w: 440 } : o === 'reich' ? { x: -20, y: 0, w: 440 } : { x: 0, y: 150, w: 400 };
   hinweis(); allesNeu();
-  if (!ansichten[o] && o === 'haupt') zentrieren(300, 470);
+  if (!ansichten[o] && o === 'haupt') zentrieren(165, 480);
   if (!ansichten[o] && imPosten()) zentrieren(200, 420);
   if (!ansichten[o] && o === 'reich') zentrieren(200, 300);
 }
@@ -793,6 +801,13 @@ function postenZeichnen() {
   const id = ui.ort, P = D.POSTEN[id], o = PO();
   Gr.saison(saisonIndex());
   const L = Gr.postenLandschaft(P.karte, P.plaetze, saisonIndex()), teile = L.deko;
+  let hoefe = '';
+  P.plaetze.forEach((pl, i) => {
+    const p = o.plaetze[pl.id];
+    if (o.gruendung || !p || !p.b || !(p.lvl > 0 || p.bau)) return;
+    const h = Gr.hof(p.b, D.GEBAEUDE[p.b].kat, pl.x, pl.y, i % 2 ? 1 : -1);
+    hoefe += h.grund; teile.push(...h.teile);
+  });
   const strich = `stroke="${F.st}" stroke-width="1.6" stroke-linejoin="round"`;
   for (const pl of P.plaetze) {
     const p = o.plaetze[pl.id];
@@ -815,7 +830,7 @@ function postenZeichnen() {
     teile.push([pl.y, `<g class="platz" data-p="${pl.id}" transform="translate(${pl.x},${pl.y})" ${strich}>${inner}</g>`]);
   }
   teile.sort((a, b) => a[0] - b[0]);
-  welt.innerHTML = L.grund + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>';
+  welt.innerHTML = L.grund + hoefe + `<g ${strich}>` + teile.map(t => t[1]).join('') + '</g>';
   Gr.saison(-1);
 }
 // Reichskarte: Städte, Wege und Karren. Karren fahren im Takt der Spielzeit (nur Anzeige).
@@ -1066,7 +1081,7 @@ function starten(hot) {
   s = S.pruefen(hot && hot.s ? hot.s : lokalLaden(), Date.now());
   const z = S.aufholen(s, Date.now());
   S.sitzungStart(s);
-  allesNeu(); zentrieren(300, 470);
+  allesNeu(); zentrieren(165, 480);
   if (!hot || !hot.s) willkommen(z);
   if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
   lokalSpeichern();
