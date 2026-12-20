@@ -2,7 +2,7 @@
 // Zeiten in Sekunden, Produktion und Verbrauch pro Minute.
 (function (root) {
 const CFG = {
-  version: 6,
+  version: 7,
   offlineMaxStunden: 12,
   steuerProEinwohner: 0.6,          // Gold pro Minute bei 100 % Faktor
   steuerFaktor: [0.3, 0.9],         // Faktor = a + b * Zufriedenheit
@@ -56,6 +56,14 @@ const CFG = {
       { id: 'turnier', name: 'Turnier', text: '+30 % Verteidigung', effekt: 'verteidigung', wert: 0.3, ab: 3, kosten: { gold: 5, fleisch: 0.4, waffen: 0.15 } }] },
   // Reich (ab König): Außenposten mit eigenem kleinen Lager. Ochsenkarren fahren hin und zurück und tragen je "last" Waren.
   // Karren kaufen: Gold und Bretter, jeder weitere teurer. Werkzeug nutzt sich in den Betrieben ab, Brot essen die Bewohner.
+  // Stadtkasse ab Stadt: laufende Kosten in Gold pro Stunde. Fehlt Gold, sinken Verteidigung und Zufriedenheit anteilig.
+  kasse: { ab: 3, sold: 20, vogtei: 100, karren: 50, strafeVerteidigung: 0.5, strafeZufrieden: 0.1, traegheit: 600 },
+  // Privilegien im Rathaus: drei Stufen, Preis je Stufe
+  privileg: { ab: 3, preise: [250000, 750000, 2000000] },
+  // Sofort fertigstellen: kostet das Doppelte der Steuern, die in der Restzeit hereinkämen
+  sofort: { faktor: 2, min: 1000 },
+  // Großbau-Plätze: jeder weitere kostet mehr
+  grossPlatz: { kosten: [{ gold: 300000, bretter: 2000, stein: 2500, werkzeug: 300 }, { gold: 800000, bretter: 3000, stein: 3500, werkzeug: 500 }, { gold: 1500000, bretter: 4000, stein: 4000, werkzeug: 800 }], zeit: [28800, 36000, 43200] },
   reich: { ab: 5, last: 100, karren: { gold: 5000, goldPlus: 2500, bretter: 200, brettPlus: 50, werkzeug: 20, werkzeugPlus: 10 },
     lager: [300, 500, 800, 1200, 1800], plaetze: [8, 9, 10, 11, 12],
     brotJeEinwohner: 0.05, werkzeugJeWare: 0.02, ohneWerkzeug: 0.5,
@@ -308,6 +316,28 @@ const GEBAEUDE = {
     kosten: [{ gold: 20000, stein: 2000, werkzeug: 150 }, { gold: 30000, stein: 3000, eisen: 150, werkzeug: 250 }, { gold: 45000, bretter: 2000, stein: 3500, eisen: 300, werkzeug: 350 },
       { gold: 65000, bretter: 3000, stein: 3500, werkzeug: 450, eisen: 450 }, { gold: 90000, stein: 3500, eisen: 600, werkzeug: 600 }, { gold: 130000, bretter: 3500, stein: 3500, werkzeug: 800, eisen: 800, wein: 1500 }],
     zeit: [14400, 21600, 28800, 43200, 57600, 86400] },
+  // ---- Großbauten ab König auf eigenen Plätzen, je 5 Abschnitte ----
+  kathedrale: { name: 'Kathedrale', kat: 'gross', platz: 'gross', ab: 5, gross: true,
+    text: 'Das größte Gotteshaus des Reiches. Jeder Abschnitt macht die Leute zufriedener; fertig schützt sie vor jeder Seuche.',
+    abschnitte: ['Fundament und Krypta', 'Kirchenschiff', 'Gewölbe', 'Glockentürme', 'Rosenfenster und Weihe'],
+    zufriedenBonus: [0.01, 0.02, 0.03, 0.04, 0.05],
+    kosten: [{ gold: 400000, stein: 3000, bretter: 1500, werkzeug: 300 }, { gold: 550000, stein: 3500, bretter: 2000, werkzeug: 400 }, { gold: 700000, stein: 3500, eisen: 800, werkzeug: 500 },
+      { gold: 850000, stein: 3500, eisen: 1000, kerzen: 2000, werkzeug: 600 }, { gold: 1000000, stein: 3000, kerzen: 3000, wein: 2000, werkzeug: 800 }],
+    zeit: [28800, 43200, 57600, 72000, 86400] },
+  turnierplatz: { name: 'Turnierplatz', kat: 'gross', platz: 'gross', ab: 5, gross: true,
+    text: 'Ritter aus dem ganzen Reich messen sich hier. Jeder Abschnitt stärkt die Verteidigung.',
+    abschnitte: ['Kampfbahn', 'Tribünen', 'Ställe', 'Rüstkammer', 'Königsloge und Banner'],
+    verteidigungBonus: [0.03, 0.06, 0.09, 0.12, 0.15],
+    kosten: [{ gold: 400000, bretter: 3000, stein: 1500, werkzeug: 300 }, { gold: 550000, bretter: 3500, stein: 2000, werkzeug: 400 }, { gold: 700000, bretter: 3000, eisen: 800, werkzeug: 500 },
+      { gold: 850000, waffen: 1500, eisen: 1000, kleidung: 2000, werkzeug: 600 }, { gold: 1000000, waffen: 2000, kleidung: 3000, bier: 3000, werkzeug: 800 }],
+    zeit: [28800, 43200, 57600, 72000, 86400] },
+  palast: { name: 'Königspalast', kat: 'gross', platz: 'gross', ab: 5, gross: true,
+    text: 'Prunk für den Hof. Jeder Abschnitt bringt mehr Steuern.',
+    abschnitte: ['Grundmauern', 'Prunkhalle', 'Gärten', 'Thronsaal', 'Kuppel und Wappen'],
+    steuerBonus: [0.02, 0.04, 0.06, 0.08, 0.1],
+    kosten: [{ gold: 400000, stein: 3000, bretter: 1500, werkzeug: 300 }, { gold: 550000, stein: 3500, bretter: 2000, werkzeug: 400 }, { gold: 700000, stein: 3500, eisen: 800, werkzeug: 500 },
+      { gold: 850000, stein: 3000, salz: 2000, fisch: 2000, werkzeug: 600 }, { gold: 1000000, stein: 3000, wein: 3000, kleidung: 2000, werkzeug: 800 }],
+    zeit: [28800, 43200, 57600, 72000, 86400] },
   // ---- nur im Außenposten (nur: 'posten'). Bezahlt wird aus der Hauptstadt. ----
   vogtei: { name: 'Vogtei', kat: 'fest', platz: 'vogtei', fest: true, nur: 'posten',
     text: 'Hier sitzt dein Vogt. Er schickt die Waren in die Hauptstadt und holt Brot und Werkzeug.' },
@@ -413,10 +443,13 @@ const PLAETZE = [
   { id: 'burg', x: 735, y: 335, typ: 'burg', gebiet: 'huegel' },
   { id: 'hf1', x: 630, y: 450, typ: 'frei', gebiet: 'huegel' },
   { id: 'hf2', x: 740, y: 478, typ: 'frei', gebiet: 'huegel' },
-  { id: 'hf3', x: 850, y: 445, typ: 'frei', gebiet: 'huegel' }
+  { id: 'hf3', x: 850, y: 445, typ: 'frei', gebiet: 'huegel' },
+  { id: 'g1', x: -300, y: 200, typ: 'gross', gebiet: 'koenig1' },
+  { id: 'g2', x: 300, y: 1100, typ: 'gross', gebiet: 'koenig2' },
+  { id: 'g3', x: 800, y: 1040, typ: 'gross', gebiet: 'koenig3' }
 ];
 const PLATZNAME = { wald: 'Bauplatz am Wald', hang: 'Bauplatz am Hang', frei: 'Freier Bauplatz', fluss: 'Bauplatz am Fluss', markt: 'Platz am Marktplatz', mauer: 'Stadttor', tor: 'Platz am Stadttor', burg: 'Burgplatz',
-  kueste: 'Platz an der Küste', rebhang: 'Platz am Rebhang', saline: 'Platz an der Solequelle', vogtei: 'Vogtei' };
+  kueste: 'Platz an der Küste', rebhang: 'Platz am Rebhang', saline: 'Platz an der Solequelle', vogtei: 'Vogtei', gross: 'Großbau-Platz' };
 
 // Gebiete hinter dem Schleier. form: Ellipse, die nach dem Erschließen frei wird. ab: nötiger Rang.
 const GEBIETE = {
@@ -431,7 +464,11 @@ const GEBIETE = {
   erzberg: { name: 'Erzberg', ab: 3, kosten: { gold: 5000, bretter: 1000, stein: 800 }, zeit: 14400, text: 'Brücke über den Fluss: 3 Hangplätze für Erzminen, 7 freie Plätze',
     form: { x: 760, y: 720, rx: 165, ry: 185 } },
   huegel: { name: 'Burghügel', ab: 4, kosten: { gold: 12000, bretter: 1500, stein: 1500, werkzeug: 150 }, zeit: 21600, text: 'Den Hügel freimachen: Platz für die Burg und 3 freie Bauplätze am Fuß',
-    form: { x: 740, y: 330, rx: 165, ry: 185 } }
+    form: { x: 740, y: 330, rx: 165, ry: 185 } },
+  // Großbau-Plätze ab König. Kosten und Dauer hängen davon ab, wie viele schon geräumt sind (CFG.grossPlatz).
+  koenig1: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Platz räumen für einen Großbau', form: { x: -300, y: 180, rx: 110, ry: 90 } },
+  koenig2: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Platz räumen für einen Großbau', form: { x: 300, y: 1080, rx: 110, ry: 90 } },
+  koenig3: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Platz räumen für einen Großbau', form: { x: 800, y: 1020, rx: 110, ry: 90 } }
 };
 const LICHTUNG = { x: 300, y: 465, rx: 280, ry: 305 };
 
@@ -508,11 +545,21 @@ const POSTEN_AUFTRAEGE = [
 ];
 AUFTRAEGE.push({ name: 'Von der Königsstadt zum Kaiserreich', ziele: [
   { id: 'postenStufe5', text: 'Außenposten auf Stufe 5', ziel: 3 },
+  { id: 'grossbau', text: 'Großbau fertig', ziel: 1 },
   { id: 'adelshof', text: 'Adelshöfe', ziel: 4 },
   { id: 'einwohner', text: 'Einwohner der Hauptstadt', ziel: 500 },
   { id: 'zufrieden', text: 'Zufriedenheit in %', ziel: 85 },
   { id: 'gesamt.geliefert', text: 'Waren aus dem Reich (gesamt)', ziel: 2000000 }] });
 
-const DATEN = { CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE };
+// Privilegien im Rathaus, je drei Stufen
+const PRIVILEGIEN = {
+  stapelrecht: { name: 'Stapelrecht', text: 'Lager +10 % je Stufe', art: 'lager', wert: 0.1 },
+  marktrecht: { name: 'Marktrecht', text: 'Marktpreise +10 % je Stufe', art: 'markt', wert: 0.1 },
+  baurecht: { name: 'Baurecht', text: 'Bauzeit −10 % je Stufe', art: 'bauzeit', wert: 0.1 },
+  zollrecht: { name: 'Zollrecht', text: 'Ochsenkarren fassen +20 Waren je Stufe', art: 'last', wert: 20, ab: 5 },
+  wappenrecht: { name: 'Wappenrecht', text: 'Zufriedenheit +3 % je Stufe', art: 'zufrieden', wert: 0.03 }
+};
+
+const DATEN = { PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE };
 if (typeof module !== 'undefined') module.exports = DATEN; else root.DATEN = DATEN;
 })(this);

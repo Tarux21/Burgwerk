@@ -226,7 +226,7 @@ hz.rang = 4; for (let i = 0; i < 200; i++) { hz.ueberfall.kommt = null; hz.ueber
 ok(heer, 'fremdes Heer in der Residenzstadt');
 // Markt verkauft keinen Wein; Königsstadt erreichbar
 ok(D.WAREN.wein.kauf && D.WAREN.salz.kauf, 'Wein und Salz sind Kaufwaren');
-const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) === null && kg.rang === 5 && S.auftrag(kg).length === 5, 'Aufstieg zum König mit Auftrag zum Kaiser');
+const kg = S.neu(0); kg.rang = 4; kg.auftragFertig = true; ok(S.aufsteigen(kg) === null && kg.rang === 5 && S.auftrag(kg).length === 6, 'Aufstieg zum König mit Auftrag zum Kaiser');
 S.vorspulen(kg, 60, 10); ok(S.kannAufsteigen(kg), 'nach dem König kein weiterer Rang');
 // Stadt-Spielstand ohne Kontor lädt
 const v4 = JSON.parse(JSON.stringify(rz)); delete v4.kontor; S.pruefen(v4, 0); ok(v4.kontor && typeof v4.kontor === 'object', 'Stadt-Spielstand lädt');
@@ -368,13 +368,56 @@ ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
   for (const w in r.waren) r.waren[w] = 3000; ok(S.gruenden(r, 'weinort') === null, 'Weinort nach Fischerdorf Stufe 2');
   // Adelshof mit Fisch, Auftrag zum Kaiser
   const h = { b: 'huette', lvl: 5, fw: true, bh: true, sh: true, ph: true, ah: true }; ok(S.hausEinwohner(h) === 100 && S.istAdelshof(h), 'Adelshof 100 Bewohner');
-  ok(S.auftrag(r).map(z => z.id).join() === 'postenStufe5,adelshof,einwohner,zufrieden,gesamt.geliefert', 'Auftrag zum Kaiser');
+  ok(S.auftrag(r).map(z => z.id).join() === 'postenStufe5,grossbau,adelshof,einwohner,zufrieden,gesamt.geliefert', 'Auftrag zum Kaiser');
   // Speichern und Laden
   const kopie = S.pruefen(JSON.parse(JSON.stringify(r)), 0); ok(S.posten(kopie, 'fischerdorf').stufe === 2 && S.posten(kopie, 'weinort').gruendung, 'Reich bleibt beim Laden erhalten');
   const alt2 = S.pruefen({ gold: 5, waren: {}, plaetze: {}, gesamt: {} }, 0); ok(alt2.reich && alt2.reich.karrenGekauft === 0, 'alter Spielstand bekommt ein leeres Reich');
   // Abreißen im Außenposten erstattet in die Hauptstadt
   const br = r.waren.bretter; ok(S.postenAbreissen(r, 'fischerdorf', 'k1') === null && r.waren.bretter >= br && !o.plaetze.k1, 'Abriss im Dorf');
   ok(S.kannPostenAbreissen(r, 'fischerdorf', 'v') === 'Kann nicht abgerissen werden', 'Vogtei bleibt');
+}
+// Stadtkasse, Privilegien, Sofort fertig, Großbauten
+{
+  const k = S.neu(0); k.rang = 2; k.gold = 1000;
+  k.plaetze.m1 = { b: 'stadtmauer', lvl: 3, bau: null, pause: false };
+  ok(S.kasse(k).summe === 0, 'Keine Kosten vor der Stadt');
+  k.rang = 3; const ks = S.kasse(k); ok(ks.sold === S.verteidigungTeile(k).mauer * D.CFG.kasse.sold && ks.sold > 0, 'Sold je Verteidigungspunkt');
+  const g0 = k.gold, v0 = S.verteidigung(k); k.gesamt.kosten = 0;
+  const st = S.steuer(k, S.einwohner(k)); S.vorspulen(k, 3600, 10);
+  ok(Math.abs(k.gesamt.kosten - ks.summe) < 1 || k.gold < 1, 'Sold wird stündlich bezahlt');
+  k.gold = 0; for (let i = 0; i < 20; i++) { k.gold = 0; S.vorspulen(k, 600, 10); }
+  ok(k.kasseFehlt > 0.9 && S.verteidigung(k) < v0 * 0.6, 'Ohne Gold sinkt die Verteidigung');
+  k.gold = 1e7; S.vorspulen(k, 7200, 10); ok(k.kasseFehlt < 0.01 && S.verteidigung(k) === v0, 'Mit Gold erholt sich die Verteidigung');
+  // Privilegien
+  const pv = S.neu(0); pv.rang = 3; pv.gold = 3e6; const l0 = S.lagerPlatz(pv);
+  ok(S.kannPrivileg(pv, 'zollrecht') === 'Ab Rang Königsstadt', 'Zollrecht erst als König');
+  ok(S.privilegKaufen(pv, 'stapelrecht') === null && pv.gold === 3e6 - 250000 && Math.abs(S.lagerPlatz(pv) - l0 * 1.1) < 1e-6, 'Stapelrecht vergrößert Lager');
+  ok(S.privilegPreis(pv, 'stapelrecht') === 750000, 'Zweite Stufe teurer');
+  S.privilegKaufen(pv, 'stapelrecht'); S.privilegKaufen(pv, 'stapelrecht');
+  ok(S.kannPrivileg(pv, 'stapelrecht') === 'Höchste Stufe erreicht', 'Drei Stufen');
+  ok(S.privilegKaufen(pv, 'baurecht') === 'Zu wenig Gold', 'Privileg braucht Gold');
+  pv.gold = 1e6; S.privilegKaufen(pv, 'baurecht'); pv.waren.holz = 999; pv.waren.stein = 999;
+  S.bauen(pv, 'f1', 'brunnen'); ok(Math.abs(pv.plaetze.f1.bau.gesamt - D.GEBAEUDE.brunnen.zeit[0] * 0.9) < 1e-6, 'Baurecht verkürzt Bauzeit');
+  // Sofort fertig
+  const sk = S.sofortKosten(pv, 'f1'); pv.gold = sk - 1; ok(S.sofort(pv, 'f1') === 'Zu wenig Gold', 'Sofort braucht Gold');
+  pv.gold = sk + 5; ok(S.sofort(pv, 'f1') === null && pv.plaetze.f1.lvl === 1 && !pv.plaetze.f1.bau && pv.gold === 5, 'Sofort fertig');
+  ok(S.sofortKosten(pv, 'f1') === null, 'Keine Baustelle mehr');
+  // Großbau
+  const gb = S.neu(0); gb.rang = 5; gb.gold = 1e8; for (const w in gb.waren) gb.waren[w] = 4000;
+  ok(S.kannBauen(gb, 'g1', 'kathedrale') === 'Gebiet noch nicht erschlossen', 'Großbau-Platz erst räumen');
+  ok(S.erschliessen(gb, 'koenig2') === null && gb.gebiete.koenig2.gesamt === D.CFG.grossPlatz.zeit[0] && gb.gold === 1e8 - 300000, 'Erster Platz');
+  ok(S.gebietKosten(gb, 'koenig1').gold === 800000, 'Zweiter Platz teurer');
+  S.vorspulen(gb, D.CFG.grossPlatz.zeit[0] + 10, 60);
+  for (const w in gb.waren) gb.waren[w] = 4000;
+  ok(S.kannBauen(gb, 'g2', 'kirche') === 'Passt nicht auf diesen Platz' && S.bauen(gb, 'g2', 'palast') === null, 'Palast auf Großbau-Platz');
+  gb.plaetze.g2 = { b: 'palast', lvl: 5, bau: null, pause: false };
+  ok(S.grossFertig(gb) === 1 && Math.abs(S.grossBonus(gb, 'steuerBonus') - 0.1) < 1e-9, 'Palast fertig bringt Steuern');
+  ok(S.auftrag(gb).find(z => z.id === 'grossbau').ok, 'Großbau im Kaiser-Auftrag');
+  ok(S.kannAbreissen(gb, 'g2') === 'Kann nicht abgerissen werden', 'Großbau bleibt');
+  gb.plaetze.g2 = { b: 'kathedrale', lvl: 5, bau: null, pause: false }; ok(S.schutz(gb, 'heiler') === 1, 'Kathedrale schützt vor Seuche');
+  // Laden alter Stand
+  const alt = JSON.parse(JSON.stringify(gb)); delete alt.privilegien; delete alt.kasseFehlt; delete alt.gesamt.kosten;
+  const neuS = S.pruefen(alt, 0); ok(neuS.privilegien.stapelrecht === 0 && neuS.kasseFehlt === 0 && neuS.gesamt.kosten === 0, 'Migration Kasse und Privilegien');
 }
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

@@ -1,13 +1,14 @@
 // Burgwerk – Spiellogik ohne Anzeige. Läuft im Browser und in Node (Tests, Balance).
 (function (root) {
 const D = typeof module !== 'undefined' ? require('./daten.js') : root.DATEN;
-const { CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE } = D;
+const { PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE } = D;
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
-    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
+    gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0, kosten: 0, geliefert: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
     uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 },
-    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 } };
+    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 }, privilegien: {}, kasseFehlt: 0 };
+  for (const id in PRIVILEGIEN) s.privilegien[id] = 0;
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
   return s;
@@ -39,6 +40,10 @@ function pruefen(s, jetzt) {
   if (typeof s.reich.karrenGekauft !== 'number') s.reich.karrenGekauft = 0;
   for (const id in s.reich.posten) if (!POSTEN[id]) delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
   if (typeof s.gesamt.geliefert !== 'number') s.gesamt.geliefert = 0;
+  if (typeof s.gesamt.kosten !== 'number') s.gesamt.kosten = 0;
+  if (!s.privilegien || typeof s.privilegien !== 'object') s.privilegien = {};
+  for (const id in PRIVILEGIEN) if (typeof s.privilegien[id] !== 'number') s.privilegien[id] = 0;
+  if (typeof s.kasseFehlt !== 'number') s.kasseFehlt = 0;
   delete s._offline;
   for (const id in s.plaetze) if (!GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
   s.v = CFG.version;
@@ -55,7 +60,7 @@ function wuensche(s) {
   const fw = CFG.reich.fischWunsch, r = {}; for (const k in w) r[k] = w[k] * (1 - fw); r.fisch = fw; return r;
 }
 
-function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerhaus.platzLager, l ? l.lvl : 1) * (1 + effektSumme(s, 'lager')); }
+function lagerPlatz(s) { const l = s.plaetze.lager; return stufe(GEBAEUDE.lagerhaus.platzLager, l ? l.lvl : 1) * (1 + effektSumme(s, 'lager') + privileg(s, 'lager')); }
 
 // Zeitlich begrenzte Wirkungen (Feste, Händler, Unglücke)
 function effekte(s) { return (s.ereignis && s.ereignis.effekte || []).filter(e => e.bis > s.uhr); }
@@ -120,7 +125,30 @@ function verteidigungTeile(s) {
   const w = wachen(s), ok = s.waffenOk ?? 1, C = CFG.wache;
   return { buerger: s.rang >= 3 ? CFG.buergerwehr : 0, mauer, burg, wachen: w, wache: Math.round(w * (C.ohneWaffen + (C.mitWaffen - C.ohneWaffen) * ok)) };
 }
-function verteidigung(s) { const v = verteidigungTeile(s); return Math.round((v.buerger + v.mauer + v.burg + v.wache) * (1 + effektSumme(s, 'verteidigung'))); }
+function verteidigung(s) { const v = verteidigungTeile(s); return Math.round((v.buerger + v.mauer + v.burg + v.wache) * (1 + effektSumme(s, 'verteidigung') + grossBonus(s, 'verteidigungBonus')) * (1 - CFG.kasse.strafeVerteidigung * (s.kasseFehlt || 0))); }
+// Großbauten: Bonus des erreichten Abschnitts, über alle Großbauten summiert
+function grossBonus(s, art) { let w = 0; for (const id in s.plaetze) { const p = s.plaetze[id], g = GEBAEUDE[p.b]; if (g.gross && g[art]) w += stufe(g[art], p.lvl); } return w; }
+function grossFertig(s) { return Object.values(s.plaetze).filter(p => GEBAEUDE[p.b].gross && p.lvl >= maxStufe(p.b)).length; }
+// Privilegien
+function privileg(s, art) { let w = 0; for (const id in PRIVILEGIEN) if (PRIVILEGIEN[id].art === art) w += ((s.privilegien && s.privilegien[id]) || 0) * PRIVILEGIEN[id].wert; return w; }
+function privilegPreis(s, id) { const n = (s.privilegien && s.privilegien[id]) || 0; return CFG.privileg.preise[n] ?? null; }
+function kannPrivileg(s, id) {
+  const P = PRIVILEGIEN[id]; if (!P) return 'Unbekannt';
+  const ab = P.ab ?? CFG.privileg.ab; if (s.rang < ab) return 'Ab Rang ' + RAENGE[ab].name;
+  const preis = privilegPreis(s, id); if (preis == null) return 'Höchste Stufe erreicht';
+  return s.gold >= preis ? null : 'Zu wenig Gold';
+}
+function privilegKaufen(s, id) { const f = kannPrivileg(s, id); if (f) return f; s.gold -= privilegPreis(s, id); s.privilegien[id]++; return null; }
+// Stadtkasse: laufende Kosten in Gold pro Stunde
+function kasse(s) {
+  const K = CFG.kasse, r = { sold: 0, vogtei: 0, karren: 0, summe: 0 };
+  if (s.rang < K.ab) return r;
+  const v = verteidigungTeile(s);
+  r.sold = (v.mauer + v.burg + v.wache) * K.sold;
+  for (const o of Object.values((s.reich && s.reich.posten) || {})) { if (o.gruendung) continue; r.vogtei += o.stufe * K.vogtei; r.karren += o.karren * K.karren; }
+  r.summe = r.sold + r.vogtei + r.karren;
+  return r;
+}
 // Vorteile der Burg je nach Abschnitt
 function burgStufe(s) { let l = 0; for (const id in s.plaetze) if (s.plaetze[id].b === 'burg') l = Math.max(l, s.plaetze[id].lvl); return l; }
 function burgBonus(s, art) { return stufe(GEBAEUDE.burg[art], burgStufe(s)); }
@@ -152,7 +180,7 @@ function raten(s) {
   return { arbeit, frei, ew, moeglich, verbrauch };
 }
 
-function steuer(s, ew) { return ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * s.zufrieden) * (1 + burgBonus(s, 'steuerBonus') + effektSumme(s, 'steuer')); }
+function steuer(s, ew) { return ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * s.zufrieden) * (1 + burgBonus(s, 'steuerBonus') + grossBonus(s, 'steuerBonus') + effektSumme(s, 'steuer')); }
 
 function schritt(s, dt) {
   const m = dt / 60, cap = lagerPlatz(s);
@@ -250,7 +278,7 @@ function schritt(s, dt) {
   }
   let ziel = 0; for (const k in wunsch) ziel += wunsch[k] * erfuellung[k];
   if (heizen(s) && gedeckt.holz !== undefined) ziel -= JZ.frieren * (1 - gedeckt.holz);
-  ziel = Math.max(0, Math.min(1, ziel + burgBonus(s, 'zufriedenBonus') + effektSumme(s, 'zufrieden')));
+  ziel = Math.max(0, Math.min(1, ziel + burgBonus(s, 'zufriedenBonus') + grossBonus(s, 'zufriedenBonus') + privileg(s, 'zufrieden') + effektSumme(s, 'zufrieden') - CFG.kasse.strafeZufrieden * (s.kasseFehlt || 0)));
   s.zufrieden += (ziel - s.zufrieden) * Math.min(1, dt / CFG.zufriedenheitTraegheit);
   // Häuser wachsen einzeln (ab Dorf): die ersten n Häuser sind versorgt.
   // Stufe 1 Fachwerkhaus braucht rang.haus, Stufe 2 Bürgerhaus zusätzlich rang.haus2, Stufe 3 Steinhaus zusätzlich rang.haus3.
@@ -285,7 +313,7 @@ function schritt(s, dt) {
     const ueber = {}; let summe = 0;
     for (const w in s.markt) { const g = CFG.marktGrenze[s.markt[w]]; if (g == null || !WAREN[w]) continue; const u = s.waren[w] - g * cap; if (u > 0) { ueber[w] = u; summe += u; } }
     const menge = Math.min(kapaz * m, summe);
-    for (const w in ueber) { const x = menge * ueber[w] / summe; s.waren[w] -= x; marktVerkauf[w] = x / m; marktGold += x * (PREISE[w] || 0); }
+    for (const w in ueber) { const x = menge * ueber[w] / summe; s.waren[w] -= x; marktVerkauf[w] = x / m; marktGold += x * (PREISE[w] || 0) * (1 + privileg(s, 'markt')); }
   }
   s.gold += marktGold; s.gesamt.markt += marktGold; s.gesamt.gold += marktGold;
   // Unmut
@@ -294,10 +322,16 @@ function schritt(s, dt) {
   // Steuern
   const gold = steuer(s, ew) * m;
   s.gold += gold; s.gesamt.gold += gold;
+  // Stadtkasse: Sold und Unterhalt; was fehlt, schwächt Verteidigung und Zufriedenheit
+  const kk = kasse(s), betrag = kk.summe * dt / 3600, bezahlt = Math.max(0, Math.min(s.gold, betrag));
+  s.gold -= bezahlt; s.gesamt.kosten += bezahlt;
+  const fehlt = betrag > 0 ? 1 - bezahlt / betrag : 0;
+  s.kasseFehlt += (fehlt - s.kasseFehlt) * Math.min(1, dt / CFG.kasse.traegheit);
+  if (s.kasseFehlt < 1e-4) s.kasseFehlt = 0;
   s.uhr += dt; s.kalender = (s.kalender || 0) + dt;
   if (s.ereignis) { if (s.ereignis.effekte.length) s.ereignis.effekte = s.ereignis.effekte.filter(e => e.bis > s.uhr); if (s.ereignis.haendler && s.ereignis.haendler.bis <= s.uhr) s.ereignis.haendler = null; }
   if (s.rang >= 3) ueberfallSchritt(s, dt, ew);
-  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, marktGold: marktGold / m, marktVerkauf, kontorGold: kontorGold / m, kontorKauf };
+  s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, kosten: kk.summe / 60, marktGold: marktGold / m, marktVerkauf, kontorGold: kontorGold / m, kontorKauf };
   if (!s.auftragFertig && auftrag(s).length && auftrag(s).every(z => z.ok)) s.auftragFertig = true;
 }
 
@@ -433,21 +467,35 @@ function kontorSetzen(s, ware, st) { if (CFG.kontor.preis[ware] && [0, 1, 2].inc
 function pause(s, platzId) { const p = s.plaetze[platzId]; if (p && GEBAEUDE[p.b].arbeiter) p.pause = !p.pause; }
 
 // Gebiete
+// Großbau-Plätze werden mit jedem geräumten Platz teurer
+function grossPlaetzeBegonnen(s) { return Object.keys(s.gebiete).filter(id => GEBIETE[id] && GEBIETE[id].gross).length; }
+function gebietKosten(s, id) { const g = GEBIETE[id]; if (!g.gross) return g.kosten; const C = CFG.grossPlatz.kosten; return C[Math.min(C.length - 1, grossPlaetzeBegonnen(s))]; }
+function gebietZeit(s, id) { const g = GEBIETE[id]; if (!g.gross) return g.zeit; const Z = CFG.grossPlatz.zeit; return Z[Math.min(Z.length - 1, grossPlaetzeBegonnen(s))]; }
 function kannErschliessen(s, id) {
   const g = GEBIETE[id]; if (!g) return 'Unbekannt';
   if (s.gebiete[id]) return s.gebiete[id].fertig ? 'Schon erschlossen' : 'Wird gerade erkundet';
   if (g.gesperrt || s.rang < g.ab) return 'Ab Rang ' + RAENGE[g.ab].name;
-  if (!bezahlbar(s, g.kosten)) return zuWenig(s, g.kosten);
+  const k = gebietKosten(s, id);
+  if (!bezahlbar(s, k)) return zuWenig(s, k);
   return null;
 }
 function erschliessen(s, id) {
   const f = kannErschliessen(s, id); if (f) return f;
-  zahlen(s, GEBIETE[id].kosten);
-  s.gebiete[id] = { rest: GEBIETE[id].zeit, gesamt: GEBIETE[id].zeit };
+  const z = gebietZeit(s, id);
+  zahlen(s, gebietKosten(s, id));
+  s.gebiete[id] = { rest: z, gesamt: z };
   return null;
 }
 
-function baumeister(s, zeit) { if (s.ereignis && s.ereignis.baumeister) { s.ereignis.baumeister = false; return zeit / 2; } return zeit; }
+function baumeister(s, zeit) { zeit *= 1 - privileg(s, 'bauzeit'); if (s.ereignis && s.ereignis.baumeister) { s.ereignis.baumeister = false; return zeit / 2; } return zeit; }
+// Sofort fertigstellen (Hauptstadt oder Außenposten): kostet das Doppelte der Steuern der Restzeit
+function baustelle(s, pid, postenId) { const pl = postenId ? posten(s, postenId) && posten(s, postenId).plaetze : s.plaetze; const p = pl && pl[pid]; return p && p.bau ? p : null; }
+function sofortKosten(s, pid, postenId) {
+  const p = baustelle(s, pid, postenId); if (!p) return null;
+  const C = CFG.sofort; return Math.max(C.min, Math.ceil(C.faktor * steuer(s, einwohner(s)) / 60 * Math.max(0, p.bau.rest) / 100) * 100);
+}
+function kannSofort(s, pid, postenId) { const k = sofortKosten(s, pid, postenId); if (k == null) return 'Keine Baustelle'; return s.gold >= k ? null : 'Zu wenig Gold'; }
+function sofort(s, pid, postenId) { const f = kannSofort(s, pid, postenId); if (f) return f; s.gold -= sofortKosten(s, pid, postenId); const p = baustelle(s, pid, postenId); p.lvl = p.bau.ziel; p.bau = null; return null; }
 
 // ---------- Ereignisse: nur während gespielt wird (die Bedienung ruft ereignisTick) ----------
 function sitzungStart(s) {
@@ -499,7 +547,7 @@ function haendlerHandeln(s, i) {
   }
   a.fertig = true; return null;
 }
-function schutz(s, art) { const ew = einwohner(s); return ew ? Math.min(1, dienst(s, art) / ew) : 1; }
+function schutz(s, art) { if (art === 'heiler' && Object.values(s.plaetze).some(p => p.b === 'kathedrale' && p.lvl >= maxStufe('kathedrale'))) return 1; const ew = einwohner(s); return ew ? Math.min(1, dienst(s, art) / ew) : 1; }
 function unglueck(s) {
   const U = CFG.unglueck, E = s.ereignis;
   const betriebe = Object.keys(s.plaetze).filter(id => { const p = s.plaetze[id]; return GEBAEUDE[p.b].ware && p.lvl > 0 && !p.bau && !p.kaputt; }).sort();
@@ -573,7 +621,8 @@ function postenVerteilen(o) {
   return { arbeit, frei };
 }
 // Karren: jeder trägt "last" Waren je Strecke, hin und zurück. Rate = Waren pro Minute und Richtung.
-function karrenRate(id, o) { return o.karren * RC.last / (2 * POSTEN[id].fahrt / 60); }
+function karrenLast(s) { return RC.last + (s ? privileg(s, 'last') : 0); }
+function karrenRate(id, o, s) { return o.karren * karrenLast(s) / (2 * POSTEN[id].fahrt / 60); }
 function karrenKosten(s) { const n = s.reich.karrenGekauft, K = RC.karren; return { gold: K.gold + K.goldPlus * n, bretter: K.bretter + K.brettPlus * n, werkzeug: K.werkzeug + K.werkzeugPlus * n }; }
 function kannKarrenKaufen(s, id) { if (!postenFertig(s, id)) return 'Erst gründen'; const k = karrenKosten(s); return bezahlbar(s, k) ? null : zuWenig(s, k); }
 function karrenKaufen(s, id) { const f = kannKarrenKaufen(s, id); if (f) return f; zahlen(s, karrenKosten(s)); s.reich.karrenGekauft++; posten(s, id).karren++; return null; }
@@ -711,7 +760,7 @@ function reichSchritt(s, dt, cap) {
     const gold = ew * CFG.steuerProEinwohner * (CFG.steuerFaktor[0] + CFG.steuerFaktor[1] * o.zufrieden) * m;
     s.gold += gold; s.gesamt.gold += gold;
     // Ochsenkarren: hin zur Hauptstadt und zurück, in jede Richtung bis zu "rate" Waren
-    const rate = karrenRate(id, o) * m, aus = {}, ein = {};
+    const rate = karrenRate(id, o, s) * m, aus = {}, ein = {};
     const fahren = (liste, hat, platz) => {
       const will = {}; let n = 0;
       for (const w of liste) { const x = Math.max(0, Math.min(hat(w), platz(w))); if (x > 0) { will[w] = x; n += x; } }
@@ -742,6 +791,7 @@ function auftrag(s) {
     if (id === 'steinhaus') return hauser(s).filter(h => s.plaetze[h].sh).length;
     if (id === 'patrizierhaus') return hauser(s).filter(h => s.plaetze[h].ph).length;
     if (id === 'adelshof') return hauser(s).filter(h => s.plaetze[h].ah).length;
+    if (id === 'grossbau') return grossFertig(s);
     if (id === 'postenStufe5') return Object.values(s.reich.posten).filter(o => !o.gruendung && o.stufe >= 5).length;
     if (id === 'burg') return burgStufe(s);
     if (id === 'verteidigung') return verteidigung(s);
@@ -784,6 +834,7 @@ const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schrit
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen, istAdelshof, wuensche, fischAktiv,
   posten, postenFertig, postenPlatz, postenPlatzOffen, postenLager, postenAus, POSTEN_EIN, handelStufe, postenEinwohner, postenDienst, postenVerteilen, karrenRate, karrenKosten, kannKarrenKaufen, karrenKaufen, handelSetzen,
   kannGruenden, gruenden, postenGebaeudeErlaubt, kannPostenBauen, postenBauen, postenMaxStufe, kannPostenAusbauen, postenAusbauen, postenAbrissErstattung, kannPostenAbreissen, postenAbreissen, postenPause,
-  postenAuftrag, kannPostenAufsteigen, postenAufsteigen, reichSchritt };
+  postenAuftrag, kannPostenAufsteigen, postenAufsteigen, reichSchritt,
+  grossBonus, grossFertig, privileg, privilegPreis, kannPrivileg, privilegKaufen, kasse, sofortKosten, kannSofort, sofort, gebietKosten, gebietZeit, karrenLast };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
 })(this);

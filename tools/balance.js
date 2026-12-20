@@ -71,7 +71,7 @@ function reichBesuch() {
       w.push(prodB); if (P.ware2 && o.stufe >= P.ware2Ab) w.push('erzmine');
       w.push('kate');
       let ok = false;
-      for (const b of w) if (versuchP(b, b === 'kate' ? 2 : 3)) { ok = true; break; }
+      for (const b of w) if (versuchP(b, b === 'kate' ? 2 : b === 'brunnen' ? 5 : 3)) { ok = true; break; }
       if (!ok) break;
     }
     // Karren kaufen, wenn sie das Lager im Dorf nicht leer bekommen
@@ -81,7 +81,13 @@ function reichBesuch() {
     for (let k = 0; k < Math.max(fehlt, knapp ? 3 : 0) && !S.karrenKaufen(s, id); k++) log.push([t, id + ': Karren ' + o.karren]);
   }
 }
+const GROSS = { gebiet: 'koenig1', platz: 'g1', b: (process.argv.find(a => a.startsWith('--gross=')) || '--gross=palast').slice(8) };
+const PRIV_REIHE = ['stapelrecht', 'baurecht', 'marktrecht', 'wappenrecht', 'zollrecht'], sofortNutzen = process.argv.includes('--sofort');
 function besuch() {
+  // Privilegien kaufen, wenn reichlich Gold da ist
+  for (const id of PRIV_REIHE) { const pr = S.privilegPreis(s, id); if (pr != null && !S.kannPrivileg(s, id) && s.gold > 3 * pr) { S.privilegKaufen(s, id); log.push([t, 'Privileg ' + id + ' ' + s.privilegien[id]]); } }
+  // Mit --sofort: Großbau-Abschnitte sofort fertigstellen, wenn mehr als 3 Mio. übrig bleiben
+  if (sofortNutzen) for (const id in s.plaetze) { const k = S.sofortKosten(s, id); if (k != null && D.GEBAEUDE[s.plaetze[id].b].gross && s.gold - k > 3e6) { S.sofort(s, id); log.push([t, 'sofort ' + id]); } }
   if (s.auftragFertig && !S.aufsteigen(s)) { log.push([t, 'Aufstieg: ' + S.rang(s).name]); meilen.push([t, S.rang(s).name]); }
   if (s.rang >= RC.ab) reichBesuch();
   for (let n = 0; n < 25; n++) {
@@ -137,7 +143,16 @@ function besuch() {
         w.unshift('burg');
       }
     }
-    if (s.rang >= 5) { for (const x of ['wein', 'salz', 'fisch', 'erz']) S.marktSetzen(s, x, 1); }
+    if (s.rang >= 5) {
+      for (const x of ['wein', 'salz', 'fisch', 'erz']) S.marktSetzen(s, x, 1);
+      // Großbau: Platz räumen, dann Abschnitt für Abschnitt; nötige Waren nicht verkaufen und gezielt herstellen
+      if (!s.gebiete[GROSS.gebiet] && !S.erschliessen(s, GROSS.gebiet)) { log.push([t, 'räumt ' + GROSS.gebiet]); meilen.push([t, 'Großbau-Platz']); }
+      if (s.gebiete[GROSS.gebiet] && s.gebiete[GROSS.gebiet].fertig) {
+        const gp = s.plaetze[GROSS.platz], gl = gp ? gp.lvl : 0, k = D.GEBAEUDE[GROSS.b].kosten[gl];
+        if (k && !(gp && gp.bau)) for (const x in k) if (x !== 'gold') { S.marktSetzen(s, x, 0); if (s.waren[x] < k[x] && D.KETTEN[x] && !imBau(D.KETTEN[x].map(y => Object.keys(D.GEBAEUDE).find(g => D.GEBAEUDE[g].ware === y)).pop())) w.unshift(...kette(x, (z.verbraucht[x] || 0) + 0.1)); }
+        w.unshift(GROSS.b);
+      }
+    }
     const fw = S.auftrag(s).find(z => z.id === 'fachwerk' || z.id === 'buergerhaus' || z.id === 'steinhaus' || z.id === 'patrizierhaus' || z.id === 'adelshof');
     if (fw && S.hauser(s).length < fw.ziel) w.unshift('huette');
     const unter = Object.values(r.arbeit).some(a => a.hat < a.bedarf);
@@ -147,7 +162,7 @@ function besuch() {
     let ok = false;
     for (const b of w) {
       if (b === 'lagerhaus') { if (!S.ausbauen(s, 'lager')) { log.push([t, 'Lager -> ' + s.plaetze.lager.bau.ziel]); ok = true; break; } continue; }
-      if (versuch(b, D.GEBAEUDE[b].platz === 'markt' || ['kirche', 'kaserne', 'stadtmauer', 'burg', 'kontor', 'badehaus'].includes(b) ? 99 : b === 'huette' ? 2 : 5)) { ok = true; break; }
+      if (versuch(b, D.GEBAEUDE[b].platz === 'markt' || ['kirche', 'kaserne', 'stadtmauer', 'burg', 'kontor', 'badehaus', 'kathedrale', 'turnierplatz', 'palast'].includes(b) ? 99 : b === 'huette' ? 2 : 5)) { ok = true; break; }
     }
     if (!ok) {
       if (freiePlaetze('frei').length === 0) for (const g of ['nord', 'sued', 'west', 'sumpf', 'erzberg']) if (!S.erschliessen(s, g)) { log.push([t, 'erschließt ' + g]); ok = true; break; }
@@ -157,14 +172,17 @@ function besuch() {
   }
 }
 const ende = 120 * tag;
+const goldLog = process.argv.includes('-g'), goldZeilen = []; let goldTag = -1;
 const zielRang = +(process.argv.find(a => a.startsWith('--rang=')) || '--rang=3').slice(7);
 const speichern = (process.argv.find(a => a.startsWith('--save=')) || '').slice(7);
 while (t < ende && !(s.rang >= zielRang && s.auftragFertig)) {
   const stunde = (t % tag) / 3600;
+  if (goldLog && Math.floor(t / tag) !== goldTag) { goldTag = Math.floor(t / tag); const v = S.verteidigungTeile(s); goldZeilen.push([goldTag, s.rang, Math.round(s.gold), Math.round(s.gesamt.gold - s.gesamt.markt), Math.round(s.gesamt.markt), Math.round(s.gesamt.kontor || 0), Math.round(s.gesamt.kosten || 0), Math.round(v.wache), S.verteidigung(s), Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0), S.einwohner(s)]); }
   if (stunde < 16) { besuch(); S.vorspulen(s, takt, 10); t += takt; }
   else { S.vorspulen(s, 8 * 3600, 10); t += 8 * 3600; }
 }
 if (speichern) require('fs').writeFileSync(speichern, JSON.stringify({ s, t, meilen }));
+if (goldLog) { console.log('Tag Rang Gold Steuern(ges) Markt(ges) Kontor(ges) Kosten(ges) Wache Verteidigung Karren Einwohner'); for (const z of goldZeilen) console.log(z.join(' ')); }
 if (laut) for (const [z, a] of log) console.log(fmt(z).padStart(8), a);
 for (const [z, n] of meilen) console.log((n.startsWith('Gründung') || n.includes('Stufe') ? n : 'Aufstieg: ' + n) + ' nach', fmt(z), '(' + (z / tag).toFixed(1) + ' Tage)');
 console.log(s.rang >= zielRang && s.auftragFertig ? 'Auftrag ' + D.AUFTRAEGE[s.rang].name + ' erfüllt nach' : 'Abbruch nach', fmt(t), '(' + (t / tag).toFixed(1) + ' Tage)');

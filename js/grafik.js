@@ -66,6 +66,20 @@ function fahne(x, y, h = 16, c = F.fahne) { return `<path d="M${x},${y}V${y - h}
 function baum(x, y, k = 1, f) { return `<rect x="${x - 2 * k}" y="${y - 10 * k}" width="${4 * k}" height="${10 * k}" fill="${F.stamm}"/><circle cx="${x}" cy="${y - 17 * k}" r="${9 * k}" fill="${f || F.blatt}"/><circle cx="${x - 3 * k}" cy="${y - 20 * k}" r="${5 * k}" fill="${F.blatt2}"/>`; }
 function tanne(x, y, k = 1) { return `<rect x="${x - 1.5 * k}" y="${y - 6 * k}" width="${3 * k}" height="${6 * k}" fill="${F.stamm}"/><path d="M${x},${y - 30 * k}L${x + 10 * k},${y - 6 * k}L${x - 10 * k},${y - 6 * k}Z" fill="${F.blatt3}"/>`; }
 
+// Großbauten: zwei Stile zur Wahl
+const GROSS_STIL = { wahl: 'stein',
+  stein: { wand: '#c2bdb3', wandH: '#dedad2', seite: '#8f8a80', dach: '#5c6f8f', dachS: '#46566f', glas: '#8ccdf0', boden: '#d8d2c4', akzent: '#ffcf3f', fahne: '#3b6fb6', kuppel: '#6fa3a0' },
+  sand: { wand: '#ecd3a0', wandH: '#f6e4bd', seite: '#c9a86c', dach: '#c9714f', dachS: '#a65a3c', glas: '#f2b84b', boden: '#e8d9b4', akzent: '#ffcf3f', fahne: '#b8432c', kuppel: '#e0a83a' } };
+// Baugerüst um einen Abschnitt, der noch fehlt (x,y Fußmitte)
+function bauGeruest(x, y, w, h) {
+  let s = `<g stroke="${F.balken}" stroke-width="1.6" fill="none">`;
+  const L = x - w / 2, R = x + w / 2;
+  for (let i = 0; i <= 3; i++) { const px = L + w * i / 3; s += `<path d="M${px.toFixed(1)},${y}V${y - h}"/>`; }
+  for (let j = 1; j <= 3; j++) { const py = y - h * j / 3; s += `<path d="M${L - 2},${py.toFixed(1)}H${R + 2}"/>`; }
+  s += `<path d="M${L},${y}L${x},${y - h * 2 / 3}M${R},${y}L${x},${y - h * 2 / 3}"/></g>`;
+  return s;
+}
+
 // ---------- Gebäude, je Stufe 1–5 ----------
 const G = {
   rathaus() {
@@ -587,6 +601,79 @@ const G = {
     else if (l >= 2) s += `<path d="M-14,0v-12h28v12" fill="none" stroke-width="1"/>`;
     return `<g transform="scale(.78)">${s}</g>`;
   },
+  // ---------- Großbauten (ab König), je 5 Abschnitte. stil: 'stein' (grau/Schiefer) oder 'sand' (Sandstein/Ziegel) ----------
+  kathedrale(l, stil = GROSS_STIL.wahl) {
+    const P = GROSS_STIL[stil], S = [];
+    const geruestAn = l < 5;
+    let s = `<ellipse cx="8" cy="4" rx="92" ry="22" fill="#00000022" stroke="none"/>`;
+    // Fundament: Grundriss als Steinkante
+    s += `<path d="M-70,6L58,6L86,-12L-42,-12Z" fill="${P.boden}"/>`;
+    if (l === 1) {
+      s += `<path d="M-60,4h110v-8h-110z" fill="${P.wand}"/><path d="M50,4l26,-16v-8l-26,16z" fill="${P.seite}"/><path d="M-60,-4h110l26,-16h-110z" fill="${P.wandH}"/>` +
+        `<rect x="-20" y="-24" width="22" height="20" fill="${P.wand}"/><path d="M-20,-24h22" stroke-width="1"/>` + kiste(30, 2, 9) + kiste(40, 0, 7) + stapel(-70, 8, 3);
+      return s + bauGeruest(-10, -4, 60, 30);
+    }
+    // Schiff (Langhaus) mit Dach
+    const h = l >= 3 ? 44 : 30;
+    s += haus(8, 0, 100, h, 40, P.wand, P.seite, P.dach, P.dachS, 18);
+    // Strebepfeiler an der Seite
+    if (l >= 3) for (let i = 0; i < 4; i++) { const x = 60 + i * 7, y = -4 - i * 4.5; s += `<path d="M${x},${y}l4,-2v-${h - 10}l-4,2z" fill="${P.wand}"/>`; }
+    // Spitzbogenfenster an der Front
+    for (const x of [-26, -4, 20, 42]) s += `<path d="M${x - 4},-8v-${h - 22}a4,5 0 0 1 8,0v${h - 22}z" fill="${P.glas}"/>`;
+    // Türme an der Frontseite links
+    if (l >= 4) {
+      for (const [x, th] of [[-52, 92], [-30, 84]]) {
+        s += `<rect x="${x - 11}" y="${-th}" width="22" height="${th}" fill="${P.wand}"/><path d="M${x + 11},0l8,-5v-${th}l-8,5z" fill="${P.seite}"/>` +
+          `<path d="M${x - 4},${-th + 30}v-14a4,5 0 0 1 8,0v14z" fill="${P.glas}"/><path d="M${x - 3},${-th + 56}v-10a3,4 0 0 1 6,0v10z" fill="${P.glas}"/>` +
+          `<path d="M${x - 13},${-th}L${x + 2},${-th - 38}L${x + 20},${-th - 5}L${x + 11},${-th}Z" fill="${P.dach}"/><path d="M${x + 2},${-th - 38}v-6M${x - 1},${-th - 42}h6" stroke-width="1.6"/>`;
+      }
+      s += `<rect x="-63" y="-40" width="44" height="40" fill="${P.wand}"/><path d="M-50,0v-20a9,11 0 0 1 18,0v20z" fill="${F.balken}"/>`;
+      if (l >= 5) s += `<circle cx="-41" cy="-56" r="9" fill="${P.glas}"/><path d="M-41,-65v18M-50,-56h18M-47,-62l12,12M-35,-62l-12,12" stroke-width="1"/><circle cx="-41" cy="-56" r="3" fill="${P.akzent}"/>` + fahne(-52, -136, 14, P.fahne) + fahne(-30, -128, 14, P.fahne);
+      else s += bauGeruest(-41, 0, 34, 70);
+    } else s += `<rect x="-58" y="-30" width="34" height="30" fill="${P.wand}"/><path d="M-48,0v-14a7,8 0 0 1 14,0v14z" fill="${F.balken}"/>` + bauGeruest(-41, 0, 34, l >= 3 ? 60 : 44);
+    return s;
+  },
+  turnierplatz(l, stil = GROSS_STIL.wahl) {
+    const P = GROSS_STIL[stil];
+    let s = `<ellipse cx="6" cy="4" rx="96" ry="24" fill="#00000018" stroke="none"/>`;
+    // Kampfbahn: Sandoval mit Schranke (Tilt) in der Mitte
+    s += `<ellipse cx="0" cy="-10" rx="80" ry="26" fill="#e8d59a"/><path d="M-56,-10H56" stroke="${F.balken}" stroke-width="3"/>` + [-48, -24, 0, 24, 48].map(x => `<path d="M${x},-10v-6" stroke="${F.balken}" stroke-width="2"/>`).join('');
+    const pfosten = []; for (let a = 0; a < 24; a++) { const w = a / 24 * Math.PI * 2; pfosten.push([Math.cos(w) * 82, -10 + Math.sin(w) * 28]); }
+    s += `<ellipse cx="0" cy="-10" rx="82" ry="28" fill="none" stroke="${F.holz}" stroke-width="2.2"/>` + pfosten.filter(p => p[1] > -12).map(p => `<path d="M${p[0].toFixed(1)},${p[1].toFixed(1)}v-6" stroke-width="1.4"/>`).join('');
+    if (l >= 2) { // Tribünen hinten mit Streifendach
+      for (const [x, w] of [[-46, 44], [6, 40], [52, 34]]) {
+        s += `<path d="M${x - w / 2},-34h${w}v-16h-${w}z" fill="${F.holz}"/><path d="M${x - w / 2},-42h${w}M${x - w / 2},-46h${w}" stroke-width=".8"/>`;
+        let st = ''; for (let i = 0; i < w; i += 8) st += `<path d="M${x - w / 2 + i},-58h8l-1,8h-6z" fill="${(i / 8) % 2 ? '#fff' : P.fahne}" stroke-width="1"/>`;
+        s += st + `<path d="M${x - w / 2},-50v16M${x + w / 2},-50v16" stroke-width="1.4"/>`;
+      }
+    }
+    if (l >= 3) s += `<g transform="translate(78,12)">${haus(0, 0, 34, 14, 14, F.holz, F.holzS, F.stroh, F.strohS, 9)}<path d="M-12,0v-9h8v9M2,0v-9h8v9" fill="${F.balken}"/></g>`; // Ställe
+    if (l >= 4) s += `<g transform="translate(-82,12)">${haus(0, 0, 28, 16, 14, P.wand, P.seite, P.dach, P.dachS, 9)}${tuer(0, 0, 7, 10, true)}</g>` + // Rüstkammer
+      `<g transform="translate(-30,-6)"><circle r="4" fill="${F.st}" cy="-14"/><path d="M-6,0l3,-12h6l3,12z" fill="${P.fahne}"/><path d="M4,-10l26,-4" stroke-width="2"/></g>` +
+      `<g transform="translate(30,-14) scale(-1,1)"><circle r="4" fill="${F.st}" cy="-14"/><path d="M-6,0l3,-12h6l3,12z" fill="#3b6fb6"/><path d="M4,-10l26,4" stroke-width="2"/></g>`;
+    if (l >= 5) s += `<path d="M-12,-62h24v-14h-24z" fill="${P.akzent}"/><path d="M-16,-76L0,-92L16,-76Z" fill="${P.fahne}"/>` + fahne(-70, -40, 18, P.fahne) + fahne(70, -40, 18, '#3b6fb6') + fahne(0, -92, 12, P.akzent);
+    if (l < 5) s += bauGeruest(l >= 4 ? 0 : -20, -40, 28, 24);
+    return s;
+  },
+  palast(l, stil = GROSS_STIL.wahl) {
+    const P = GROSS_STIL[stil];
+    let s = `<ellipse cx="8" cy="4" rx="94" ry="22" fill="#00000022" stroke="none"/>`;
+    if (l >= 3) { // Gärten vorn: Hecken und Brunnen
+      s += `<path d="M-80,14h56v6h-56zM24,14h56v6h-56z" fill="${F.blatt}"/>` + [-70, -50, -34, 34, 50, 70].map(x => `<circle cx="${x}" cy="12" r="5" fill="${F.blatt2}"/>`).join('') +
+        `<ellipse cx="0" cy="16" rx="14" ry="5" fill="${F.wasser2}"/><path d="M0,14v-10" stroke="${F.wasser}" stroke-width="2"/>`;
+    }
+    if (l === 1) return s + `<path d="M-70,4h140v-10h-140z" fill="${P.wand}"/><path d="M70,4l20,-12v-10l-20,12z" fill="${P.seite}"/>` + stapel(-80, 8, 4) + kiste(60, 0, 8) + bauGeruest(0, -6, 70, 26);
+    // Mittelbau
+    s += haus(0, 0, 64, 46, 30, P.wand, P.seite, P.dach, P.dachS, 16);
+    for (const x of [-18, 0, 18]) s += `<path d="M${x - 4},-24v-10a4,4 0 0 1 8,0v10z" fill="${P.glas}"/>`;
+    s += `<path d="M-9,0v-14a9,9 0 0 1 18,0v14z" fill="${F.balken}"/>`;
+    // Flügel (Thronsaal) ab 4
+    if (l >= 4) for (const x of [-56, 56]) s += haus(x, 4, 40, 30, 20, P.wand, P.seite, P.dach, P.dachS, 10) + [x - 10, x + 10].map(fx => `<path d="M${fx - 3},-8v-10a3,3 0 0 1 6,0v10z" fill="${P.glas}"/>`).join('');
+    // Kuppel ab 5
+    if (l >= 5) s += `<path d="M-18,-62a18,20 0 0 1 36,0z" fill="${P.kuppel}"/><path d="M-20,-62h40" stroke-width="2"/><path d="M0,-82v-8" stroke-width="2"/><circle cx="0" cy="-92" r="3" fill="${P.akzent}"/>` + fahne(-56, -48, 14, P.fahne) + fahne(56, -48, 14, P.fahne);
+    else s += bauGeruest(l >= 4 ? 0 : 50, l >= 4 ? -46 : 0, l >= 4 ? 40 : 30, l >= 4 ? 30 : 34);
+    return s;
+  },
 
 
   // ---------- Reich ----------
@@ -863,6 +950,6 @@ function reichKarte(staedte, karren) {
   return s;
 }
 
-const GRAFIK = { postenLandschaft, reichKarte, reichPunkt, ochsenKarren, REICH_ORTE, F, G, saison, haendlerKarren, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
+const GRAFIK = { GROSS_STIL, postenLandschaft, reichKarte, reichPunkt, ochsenKarren, REICH_ORTE, F, G, saison, haendlerKarren, mauerRing, MAUER, geruest, platzMarke, landschaft, deko, schleier, gebietGrenze, gebietSchild, haus, baum, tanne, fels };
 root.GRAFIK = GRAFIK;
 })(this);

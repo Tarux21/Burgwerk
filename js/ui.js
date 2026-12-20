@@ -822,7 +822,7 @@ function handelHtml(id) {
   if (P.ware2 && o.stufe < P.ware2Ab) h += `<p class="text">Ab Stufe ${P.ware2Ab} schickt ${esc(P.name)} auch ${esc(warenName(P.ware2))}.</p>`;
   h += `<h3>Holt aus der Hauptstadt</h3><div class="mstufen kopf"><span></span><span>Nie</span><span>Bis ½</span><span>Bis voll</span></div>`;
   for (const w of S.POSTEN_EIN) h += zeile(w, S.handelStufe(o, w), 'ein');
-  const k = S.karrenKosten(s), f = S.kannKarrenKaufen(s, id), rate = S.karrenRate(id, o);
+  const k = S.karrenKosten(s), f = S.kannKarrenKaufen(s, id), rate = S.karrenRate(id, o, s);
   h += `<h3>Ochsenkarren</h3><div class="werte"><div class="wert"><span>Karren</span><b>${o.karren}</b><span>je ${RC.last} Waren</span></div><div class="wert"><span>Fahrt</span><b>${dauer(P.fahrt)}</b><span>eine Strecke</span></div><div class="wert"><span>Schaffen</span><b>${zahl(rate * 60)}</b><span>Waren pro Stunde und Richtung</span></div></div>`;
   h += `<div class="kosten">${kostenHtml(k)}</div><button class="knopf" data-karren="${id}" ${f ? 'disabled' : ''}>${f ? esc(f) : 'Karren kaufen'}</button>`;
   h += `<p class="text">Die Karren fahren von selbst. ½ heißt: nur was über ${zahl(cap * .5)} Stück liegt, bzw. auffüllen bis ${zahl(cap * .5)}. Lager im Dorf: ${zahl(cap)} je Ware. Jeder weitere Karren kostet etwas mehr.</p>`;
