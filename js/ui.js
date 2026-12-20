@@ -1093,7 +1093,7 @@ function lokalSpeichern() {
   if (gesperrt) return;
   const alt = s.gespeichert;
   try { s.gespeichert = Date.now(); localStorage.setItem(LS, JSON.stringify(s)); lokalFehler = false; }
-  catch (e) { s.gespeichert = alt; if (!lokalFehler) toast('Der Speicher auf dem Handy ist voll. Spielstand nicht gesichert.'); lokalFehler = true; }
+  catch (e) { s.gespeichert = alt; if (!lokalFehler) toast(e && e.name === 'QuotaExceededError' ? 'Der Speicher auf dem Handy ist voll. Spielstand nicht gesichert.' : 'Dieser Browser erlaubt kein Speichern auf dem Handy.'); lokalFehler = e && e.name === 'QuotaExceededError' ? 'voll' : 'aus'; }
 }
 // Nur ein Fenster spielt: Ein neu geöffnetes Fenster übernimmt, die anderen ruhen
 const FENSTER = Math.random().toString(36).slice(2), LS_FENSTER = 'burgwerk-fenster';
@@ -1107,9 +1107,11 @@ window.addEventListener('storage', e => {
     const ab = Date.now(), warten = () => { let jetzt = vor; try { jetzt = localStorage.getItem(LS); } catch (x) { } if (jetzt !== vor || Date.now() - ab > 3000) location.reload(); else setTimeout(warten, 100); };
     toast('Einen Moment …'); setTimeout(warten, 100);
   });
-  $('dlgOk').classList.remove('rot');
+  $('dlgOk').classList.remove('rot'); $('dlgNein').hidden = true;
 });
-let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0;
+let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0, kontoRev = 0, kontoFehler = false;
+// Jedes Gerät (Browser) hat eine eigene Kennung; daran erkennt das Konto, wer zuletzt gespielt hat
+const GERAET = (() => { try { let g = localStorage.getItem('burgwerk-geraet'); if (!g) { g = Math.random().toString(36).slice(2); localStorage.setItem('burgwerk-geraet', g); } return g; } catch (e) { return FENSTER; } })();
 // Verbinden mit Zeitlimit: Antwortet das Konto nicht, läuft das Spiel (mit Buch auf dem Handy) weiter
 async function kontoVerbinden(lokalZeit) {
   if (verbindet || kontoBereit) return; verbindet = true;
@@ -1118,15 +1120,18 @@ async function kontoVerbinden(lokalZeit) {
   await Promise.race([lauf, new Promise(r => setTimeout(r, 8000))]);
   // Kommt die Antwort später, zählt weiter der Stand beim Start: ist das Konto neuer, wird es übernommen
   // (der Handy-Stand kommt vorher auf „Vor dem Laden“)
-  abgleich = true; buchAuto();
-  lauf.then(() => { verbindet = false; });
+  abgleich = true; buchAuto(); verbindet = false;
 }
 // Stand aus dem Konto lesen: { daten, zeit } oder null
 async function kontoLesen() {
   const snap = await konto.get();
-  if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return { daten: null, zeit: 0, sicher: !(snap.metadata && snap.metadata.fromCache) };
-  let daten = null, zeit = 0; try { const d = snap.data(); zeit = Number(d && d.gespeichert); if (!Number.isFinite(zeit) || zeit < 0) zeit = 0; daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
-  return { daten, zeit, sicher: true };
+  if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return { daten: null, zeit: 0, rev: 0, geraet: '', sicher: !(snap.metadata && snap.metadata.fromCache) };
+  let daten = null, zeit = 0, rev = 0, geraet = ''; try {
+    const d = snap.data(); zeit = Number(d && d.gespeichert); if (!Number.isFinite(zeit) || zeit < 0) zeit = 0;
+    rev = Number(d && d.rev); if (!Number.isInteger(rev) || rev < 0) rev = 0; geraet = d && typeof d.geraet === 'string' ? d.geraet : '';
+    daten = d && typeof d.stand === 'string' && d.stand.length < 2e6 ? JSON.parse(d.stand) : null;
+  } catch (x) { }
+  return { daten, zeit, rev, geraet, sicher: true };
 }
 // Einen fremden Stand übernehmen (Konto): vorher den eigenen auf „Vor dem Laden“ sichern
 function standUebernehmen(daten, sichern, meldung) {
@@ -1143,32 +1148,55 @@ async function kontoAbgleich(vergleich) {
   if (!db || !user) return;
   const id = await user.id(); if (!id) return;
   konto = db.doc('data/users/' + id + '/spielstand'); kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
+  if (kontoBereit) return; // ein früherer Versuch war schneller
   const k = await kontoLesen();
   if (!k.sicher) { konto = null; return; }
+  if (kontoBereit) return;
   const lokal = vergleich.zeit;
   // Konto gewinnt, wenn es neuer ist als der Handy-Stand, oder wenn das Handy noch keinen Stand hatte
   if (k.daten && !gesperrt && (!lokal || k.zeit > lokal + 1000)) standUebernehmen(k.daten, !!lokal, 'Spielstand aus dem Claude-Konto geladen');
-  kontoStand = k.zeit;
+  kontoStand = k.zeit; kontoRev = k.rev || 0;
   kontoBereit = true;
   buchKontoLaden();
 }
-// Vor dem Schreiben prüfen, ob ein anderes Gerät inzwischen gespeichert hat; dann dessen Stand übernehmen
+// Hat ein anderes Gerät inzwischen ins Konto gespeichert? Dann dessen Stand übernehmen und dieses Gerät ruhen lassen
+// (wie beim zweiten Fenster), damit sich die Geräte nicht abwechselnd überschreiben. Gezählt wird mit einer
+// Revision statt mit der Uhrzeit, weil die Uhren der Geräte abweichen können.
+function kontoNeuer(k) { return k.daten && k.geraet !== GERAET && (k.rev ? k.rev > kontoRev : k.zeit > kontoStand + 1000); }
 async function kontoPruefen() {
   if (!konto || !kontoBereit || gesperrt) return false;
   const k = await kontoLesen();
-  if (k.daten && k.zeit > kontoStand + 1000) { kontoStand = k.zeit; return standUebernehmen(k.daten, true, 'Neuerer Spielstand von einem anderen Gerät geladen'); }
-  return false;
+  if (!kontoNeuer(k)) return false;
+  kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev);
+  if (!standUebernehmen(k.daten, true, 'Spielstand vom anderen Gerät geladen')) return false;
+  geraetRuht();
+  return true;
+}
+function geraetRuht() {
+  gesperrt = true;
+  dialog('Auf einem anderen Gerät gespielt', '<p>Auf einem anderen Gerät wurde inzwischen weitergespielt. Dieser Stand ist jetzt hier geladen. Dein bisheriger Stand liegt im <b>Spielstandbuch</b> unter „Vor dem Laden“.</p><p>Damit sich die Geräte nicht gegenseitig überschreiben, ruht dieses Gerät.</p>', 'Hier weiterspielen', async () => {
+    gesperrt = false;
+    try { const k = await kontoLesen(); if (kontoNeuer(k)) { kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev); standUebernehmen(k.daten, false, 'Neuester Stand geladen'); } } catch (e) { }
+    kontoSchreiben();
+  });
+  $('dlgOk').classList.remove('rot'); $('dlgNein').hidden = true;
+}
+// Schreiben ohne vorher zu lesen (z. B. beim Verstecken der Seite, wenn keine Zeit mehr bleibt)
+async function kontoSchreiben() {
+  if (!konto || !kontoBereit || gesperrt) return;
+  lokalSpeichern();
+  const rev = kontoRev + 1;
+  try { await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert, rev, geraet: GERAET }); kontoRev = Math.max(kontoRev, rev); kontoStand = s.gespeichert; kontoZuletzt = Date.now(); kontoFehler = false; }
+  catch (e) { kontoFehler = true; }
 }
 async function kontoSpeichern() {
   if (!konto || !kontoBereit || gesperrt) return;
-  try {
-    if (await kontoPruefen()) return;
-    lokalSpeichern(); await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert }); kontoStand = s.gespeichert; kontoZuletzt = Date.now();
-  } catch (e) { }
+  try { if (await kontoPruefen()) return; } catch (e) { kontoFehler = true; return; }
+  await kontoSchreiben();
 }
 let verstecktSeit = 0;
-window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSpeichern(); });
-document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden) { if (!kontoBereit) kontoVerbinden(s.gespeichert); else kontoPruefen().catch(() => { }); } if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
+window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSchreiben(); });
+document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden) { if (!kontoBereit) kontoVerbinden(s.gespeichert); else kontoPruefen().catch(() => { }); } if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSchreiben(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
 
 
 // ---------- Spielstandbuch: automatische Seite, zwei eigene Seiten, "Vor dem Laden"; dazu Kopieren und Einfügen ----------
@@ -1217,8 +1245,8 @@ function buchSichern(k, name, stand) {
 function buchAuto() { if (!abgleich || gesperrt || rettung) return; if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
 function buchHtml() {
   const ko = konto && kontoBereit, kz = kontoZuletzt;
-  let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
-    + `<div class="wert"><span>Dieses Handy</span>${lokalFehler ? '<b class="aus">nicht gesichert</b><span>Speicher ist voll</span>' : `<b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span>`}</div></div>`;
+  let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko && kontoFehler ? '<b class="aus">Sicherung fehlgeschlagen</b><span>wird gleich wieder versucht</span>' : ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
+    + `<div class="wert"><span>Dieses Handy</span>${lokalFehler ? `<b class="aus">nicht gesichert</b><span>${lokalFehler === 'voll' ? 'Speicher ist voll' : 'Browser erlaubt es nicht'}</span>` : `<b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span>`}</div></div>`;
   h += `<p class="text">Seiten${ko ? ' im Claude-Konto' : ' auf dem Handy'}. So kannst du zu einem früheren Stand zurück, z. B. nach einem Fehler.</p>`;
   for (const k of ['auto', 's1', 's2', 'vorher']) {
     const e = buch[k]; if (k === 'vorher' && !e) continue;
@@ -1277,7 +1305,11 @@ async function textLesen(t) {
   const bin = atob(m[2]);
   if (m[1] === '0') return JSON.parse(decodeURIComponent(escape(bin)));
   const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  // Entpackt höchstens 3 MB lesen (schützt vor „Zip-Bomben“)
+  const leser = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(), teile = []; let n = 0;
+  for (;;) { const { done, value } = await leser.read(); if (done) break; n += value.length; if (n > 3e6) { leser.cancel(); throw new Error('zu groß'); } teile.push(value); }
+  const alles = new Uint8Array(n); let o = 0; for (const x of teile) { alles.set(x, o); o += x.length; }
+  return JSON.parse(new TextDecoder().decode(alles));
 }
 async function textKopieren() {
   lokalSpeichern(); const t = await standText();
@@ -1361,6 +1393,6 @@ function starten(hot) {
   kontoVerbinden(lokalZeit);
   window.claude?.hot?.snapshot?.(() => ({ s }));
 }
-window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen, ortWechseln, stadtTippen };
+window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen, ortWechseln, stadtTippen, kontoSpeichern };
 window.claude?.hot?.ready ? window.claude.hot.ready(starten) : starten(window.claude?.hot?.data ?? null);
 }

@@ -91,6 +91,7 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   await p.evaluate(() => { const s = JSON.parse(window.__db['data/users/u1/spielstand'].stand); s.gold = 77777; s.gespeichert = Date.now() + 5000; window.__db['data/users/u1/spielstand'] = { stand: JSON.stringify(s), gespeichert: s.gespeichert }; document.dispatchEvent(new Event('visibilitychange')); });
   await p.waitForTimeout(800);
   ok(await p.evaluate(() => BW.s.gold > 77000), 'Stand des anderen Geräts übernommen');
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Auf einem anderen Gerät gespielt', 'Dieses Gerät ruht');
   ok(await p.evaluate(() => JSON.parse(window.__db['data/users/u1/spielstand'].stand).gold > 77000), 'Konto nicht überschrieben');
   await p.context().close();
 
@@ -138,8 +139,38 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   p = await seite({ stand: handy }); await zu(p);
   const p3 = await seite({ ctx: p.context() }); await p.waitForTimeout(400);
   await p3.evaluate(() => { document.getElementById('dialog').hidden = true; BW.s.gold = 22222; });
+  await p.waitForFunction(() => document.getElementById('dlgTitel').textContent === 'Burgwerk ist woanders geöffnet' && !document.getElementById('dialog').hidden, null, { timeout: 5000 }).catch(() => ok(false, 'Sperr-Dialog im alten Fenster'));
   await p.click('#dlgOk'); await p.waitForTimeout(4500);
   { const g = await p.evaluate(() => [BW.s.gold, document.getElementById('dlgTitel').textContent, document.getElementById('dialog').hidden]); ok(g[0] >= 22222, 'Letzter Stand des anderen Fensters übernommen ' + JSON.stringify(g)); }
+
+  await p.context().close();
+
+  // 14) Zwei Geräte mit gemeinsamem Konto: das zuletzt gespielte gewinnt, das andere ruht; „Hier weiterspielen“ dreht das um
+  const gemein = {};
+  async function geraet() {
+    const c = await browser.newContext({ ...devices['Pixel 7'] });
+    await c.exposeFunction('__dbGet', pfad => gemein[pfad] === undefined ? null : gemein[pfad]);
+    await c.exposeFunction('__dbSet', (pfad, v) => { gemein[pfad] = v; });
+    const g = await c.newPage(); g.on('pageerror', e => jsFehler.push(e.message));
+    await g.addInitScript(() => {
+      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => window.__dbSet(pfad, JSON.parse(JSON.stringify(v))) }) };
+      window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
+    });
+    await g.goto(URL); await g.waitForTimeout(1500); await zu(g); return g;
+  }
+  const A = await geraet(), B = await geraet();
+  await A.evaluate(async () => { BW.s.gold = 1111; await BW.kontoSpeichern(); });
+  await B.evaluate(async () => { BW.s.gold = 2222; await BW.kontoSpeichern(); }); await B.waitForTimeout(300);
+  ok(await B.evaluate(() => BW.s.gold > 1100 && BW.s.gold < 1200), 'Gerät B übernimmt den Stand von A');
+  ok(await B.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Auf einem anderen Gerät gespielt', 'Gerät B ruht');
+  ok(await B.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('burgwerk-buch-vorher')).stand).gold > 2200), 'Stand von B gesichert');
+  await B.evaluate(async () => { BW.s.gold = 3333; await BW.kontoSpeichern(); });
+  ok(JSON.parse(gemein['data/users/u1/spielstand'].stand).gold < 1200, 'Ruhendes Gerät schreibt nicht');
+  await B.click('#dlgOk'); await B.waitForTimeout(500);
+  ok(JSON.parse(gemein['data/users/u1/spielstand'].stand).gold > 1100, 'Hier weiterspielen schreibt ins Konto');
+  await A.evaluate(async () => { await BW.kontoSpeichern(); }); await A.waitForTimeout(300);
+  { const x = await A.evaluate(() => [document.getElementById('dlgTitel').textContent, document.getElementById('dialog').hidden, BW.s.gold]); ok(x[0] === 'Auf einem anderen Gerät gespielt' && !x[1], 'Jetzt ruht Gerät A ' + JSON.stringify(x) + ' ' + JSON.stringify({ rev: gemein['data/users/u1/spielstand'].rev })); }
+  await A.context().close(); await B.context().close();
 
   ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
   await browser.close();
