@@ -389,7 +389,7 @@ function schutzHtml() {
   return h + `<p class="text">Je mehr Einwohner ein Schutzgebäude abdeckt, desto seltener trifft ein Unglück die Stadt.</p>`;
 }
 function leisteZeichnen() {
-  const an = ui.ort === 'reich' && ['karte', 'stadt', 'handel'].includes(ui.reiter) ? 'reich' : ['info', 'stadt', 'handel'].includes(ui.reiter) ? 'karte' : ui.reiter === 'chronik' ? 'krone' : ui.reiter;
+  const an = ui.ort === 'reich' && ['karte', 'stadt', 'handel'].includes(ui.reiter) ? 'reich' : ['info', 'stadt', 'handel'].includes(ui.reiter) ? 'karte' : ['chronik', 'buch'].includes(ui.reiter) ? 'krone' : ui.reiter;
   $('leiste').innerHTML = NAV.map(([id, n, i]) => `<button data-r="${id}" class="${an === id ? 'an' : ''}" aria-label="${n}"><i><svg viewBox="0 0 22 22">${i}</svg></i>${n}</button>`).join('');
   document.documentElement.style.setProperty('--leiste', $('leiste').offsetHeight + 'px');
 }
@@ -444,6 +444,11 @@ $('blattInhalt').addEventListener('click', e => {
   if (a && a.dataset.a === 'aufsteigen') { aufstieg(); return; }
   if (a && a.dataset.a === 'chronik') { oeffnen('chronik'); return; }
   if (a && a.dataset.a === 'zurKrone') { oeffnen('krone'); return; }
+  if (a && a.dataset.a === 'buch') { oeffnen('buch'); return; }
+  if (a && a.dataset.a === 'buchSichern') { buchSeiteSichern(a.dataset.seite); return; }
+  if (a && a.dataset.a === 'buchLaden') { buchSeiteLaden(a.dataset.seite); return; }
+  if (a && a.dataset.a === 'kopieren') { textKopieren(); return; }
+  if (a && a.dataset.a === 'einfuegen') { textEinfuegen(); return; }
   if (a && a.dataset.a === 'dynastie') { dynastieAbholen(); return; }
   if (a && a.dataset.a === 'postenAuf') { postenAufstieg(); return; }
   const rs = e.target.closest('[data-reise]'); if (rs) { ortWechseln(rs.dataset.reise); return; }
@@ -525,7 +530,7 @@ function kroneHtml() {
     } else h += `<p class="text">Erfülle alle Ziele, dann steigt ${dein(R.name)} ${esc(R.name)} ${zum(D.RAENGE[s.rang + 1].name)} ${esc(D.RAENGE[s.rang + 1].name)} auf.</p>`;
     if (s.rang >= D.CFG.reich.ab) h += `<p class="text">Tochterstädte gründest du über den Reiter <b>Reich</b>.</p>`;
   }
-  h += `<button class="knopf zweit" data-a="chronik" style="margin:10px 0 4px">Chronik deiner Herrschaft</button>`;
+  h += `<button class="knopf zweit" data-a="chronik" style="margin:10px 0 4px">Chronik deiner Herrschaft</button><button class="knopf zweit" data-a="buch" style="margin:6px 0 4px">Spielstandbuch</button>`;
   if (s.unmut > 0) {
     const u = D.CFG.unmut;
     h += `<p class="text warnung">${S.streik(s) ? 'Deine Bewohner streiken: Betriebe arbeiten nur halb so schnell.' : S.wegzug(s) > 0 ? `${Math.round(S.wegzug(s) * 100)} % deiner Bewohner sind weggezogen.` : 'Deine Bewohner sind unzufrieden. Bleibt das so, ziehen sie weg.'} Mach sie wieder zufrieden (über ${Math.round(u.erholung * 100)} %).</p>`;
@@ -804,13 +809,14 @@ $('teilInhalt').addEventListener('click', e => {
 });
 
 function blattZeichnen() {
-  const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet', 'chronik'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
+  const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet', 'chronik', 'buch'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
   $('blatt').hidden = !blatt; $('teil').hidden = !teil;
   document.body.classList.toggle('geteilt', teil);
   if (blatt) {
-    $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'chronik' ? 'Chronik deiner Herrschaft' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
+    $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'chronik' ? 'Chronik deiner Herrschaft' : r === 'buch' ? 'Spielstandbuch' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
     const schluessel = [r, ui.ort, ui.platz, ui.gebiet].join('|'), scroll = schluessel === ui.blattStand ? $('blattInhalt').scrollTop : 0; ui.blattStand = schluessel;
-    $('blattInhalt').innerHTML = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : r === 'chronik' ? chronikHtml() : gebietHtml();
+    const html = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : r === 'chronik' ? chronikHtml() : r === 'buch' ? buchHtml() : gebietHtml();
+    $('blattInhalt').innerHTML = html;
     $('blattInhalt').scrollTop = scroll;
   }
   if (teil) {
@@ -1070,7 +1076,7 @@ function aufstieg() {
 // ---------- Speichern: Handy-Browser sofort, Claude-Konto wenn verfügbar ----------
 function lokalLaden() { try { return JSON.parse(localStorage.getItem(LS)); } catch (e) { return null; } }
 function lokalSpeichern() { try { s.gespeichert = Date.now(); localStorage.setItem(LS, JSON.stringify(s)); } catch (e) { } }
-let konto = null, kontoBereit = false, kontoZuletzt = 0;
+let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0;
 async function kontoVerbinden() {
   try {
     const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
@@ -1078,14 +1084,15 @@ async function kontoVerbinden() {
     const id = await user.id(); if (!id) return;
     const doc = db.doc('data/users/' + id + '/spielstand');
     const snap = await doc.get();
-    konto = doc;
+    konto = doc; kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
     if (snap.exists) {
       const d = snap.data(), daten = d && d.stand ? JSON.parse(d.stand) : null;
       if (daten && (daten.gespeichert || 0) > (s.gespeichert || 0) + 1000) {
         s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); willkommen(z); allesNeu();
       }
       kontoBereit = true;
-    } else if (!(snap.metadata && snap.metadata.fromCache)) kontoBereit = true;
+      buchKontoLaden();
+    } else if (!(snap.metadata && snap.metadata.fromCache)) { kontoBereit = true; buchKontoLaden(); }
   } catch (e) { }
 }
 async function kontoSpeichern() {
@@ -1094,6 +1101,112 @@ async function kontoSpeichern() {
 }
 let verstecktSeit = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
+
+
+// ---------- Spielstandbuch: automatische Seite, zwei eigene Seiten, "Vor dem Laden"; dazu Kopieren und Einfügen ----------
+const BUCH = { auto: 'Automatisch · jede Stunde', s1: 'Seite 1', s2: 'Seite 2', vorher: 'Vor dem Laden' }, BUCH_LS = 'burgwerk-buch-';
+const buch = {};
+function standInfo(x) { return { rang: S.rang(x).name, tag: S.spieltag(x.uhr || 0), ew: S.einwohner(x), sterne: x.dynastie ? x.dynastie.sterne : 0 }; }
+function infoText(i) { return `${i.rang} · Tag ${i.tag} · ${zahl(i.ew)} Einwohner${i.sterne ? ' · ' + i.sterne + ' ★' : ''}`; }
+function wann(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Minute${m > 1 ? 'n' : ''}`;
+  if (m < 24 * 60) { const h = Math.floor(m / 60); return `vor ${h} Stunde${h > 1 ? 'n' : ''}`; }
+  const d = new Date(ms); return `am ${d.getDate()}.${d.getMonth() + 1}.`;
+}
+function buchLokalLaden() { for (const k in BUCH) { try { const e = JSON.parse(localStorage.getItem(BUCH_LS + k)); if (e && e.stand) buch[k] = { ...e, ort: 'handy' }; } catch (e) { } } }
+async function buchKontoLaden() {
+  if (!konto) return;
+  for (const k in BUCH) {
+    try {
+      const snap = await kontoBuch(k).get(); if (!snap.exists) { if (buch[k] && !(snap.metadata && snap.metadata.fromCache)) buchKontoSchreiben(k); continue; }
+      const e = snap.data();
+      if (e && e.stand && (!buch[k] || e.gespeichert >= buch[k].gespeichert)) { buch[k] = { ...e, ort: 'konto' }; try { localStorage.setItem(BUCH_LS + k, JSON.stringify(e)); } catch (x) { } }
+      else if (buch[k] && buch[k].gespeichert > (e.gespeichert || 0)) buchKontoSchreiben(k);
+    } catch (e) { }
+  }
+  if (ui.reiter === 'buch') blattZeichnen();
+}
+async function buchKontoSchreiben(k) {
+  const e = buch[k]; if (!konto || !kontoBereit || !e) return;
+  try { await kontoBuch(k).set({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info }); if (buch[k] === e) e.ort = 'konto'; } catch (x) { }
+  if (ui.reiter === 'buch') blattZeichnen();
+}
+function buchSichern(k, name, stand) {
+  const st = stand || s; lokalSpeichern();
+  const e = { name: name || '', stand: JSON.stringify(st), gespeichert: Date.now(), info: standInfo(st), ort: 'handy' };
+  buch[k] = e;
+  try { localStorage.setItem(BUCH_LS + k, JSON.stringify({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info })); } catch (x) { }
+  buchKontoSchreiben(k);
+}
+function buchAuto() { if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
+function buchHtml() {
+  const ko = konto && kontoBereit, kz = kontoZuletzt;
+  let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
+    + `<div class="wert"><span>Dieses Handy</span><b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span></div></div>`;
+  h += `<p class="text">Drei Seiten${ko ? ' im Claude-Konto' : ''}. So kannst du zu einem früheren Stand zurück, z. B. nach einem Fehler.</p>`;
+  for (const k of ['auto', 's1', 's2', 'vorher']) {
+    const e = buch[k]; if (k === 'vorher' && !e) continue;
+    const titel = k === 's1' || k === 's2' ? BUCH[k] + (e && e.name ? `: „${esc(e.name)}“` : '') : BUCH[k];
+    const unter = e ? `${esc(infoText(e.info))} · ${wann(e.gespeichert)}${e.ort === 'handy' && ko ? ' · nur auf dem Handy' : ''}` : 'leer';
+    const kn = (e ? `<button class="knopf klein zweit" data-a="buchLaden" data-seite="${k}">Laden</button>` : '') + (k === 's1' || k === 's2' ? `<button class="knopf klein${e ? ' zweit' : ''}" data-a="buchSichern" data-seite="${k}">${e ? 'Sichern' : 'Hier sichern'}</button>` : '');
+    h += `<div class="item buchseite"><span>${titel}<small>${unter}</small></span><span class="knoepfe">${kn}</span></div>`;
+  }
+  h += `<h2 style="margin-top:14px">Als Text mitnehmen</h2><p class="text">Kopiert den ganzen Spielstand als Text. Leg ihn in eine Notiz oder schick ihn dir selbst.</p>`
+    + `<button class="knopf zweit" data-a="kopieren">Spielstand kopieren</button><button class="knopf zweit" data-a="einfuegen">Spielstand einfügen</button>`
+    + `<button class="knopf zweit" data-a="zurKrone" style="margin-top:14px">Zurück zur Krone</button>`;
+  return h;
+}
+function buchSeiteSichern(k) {
+  const e = buch[k];
+  dialog(BUCH[k] + ' sichern', `<p>Speichert deinen jetzigen Stand (${esc(infoText(standInfo(s)))}).${e ? ` Der alte Stand auf dieser Seite wird überschrieben.` : ''}</p><p><label>Name der Seite<input id="buchName" class="feld" maxlength="30" placeholder="${esc(S.rang(s).name)} · Tag ${S.spieltag(s.uhr)}" value="${e && e.name ? esc(e.name) : ''}"></label></p>`, 'Sichern', () => {
+    const n = ($('buchName').value || '').trim(); buchSichern(k, n); toast(BUCH[k] + ' gesichert'); blattZeichnen();
+  });
+  $('dlgOk').classList.remove('rot');
+}
+function buchSeiteLaden(k) { const e = buch[k]; if (!e) return; try { ladenFragen(JSON.parse(e.stand), BUCH[k] + (e.name ? ` „${e.name}“` : '')); } catch (x) { toast('Seite ist beschädigt'); } }
+function ladenFragen(daten, woher) {
+  let i; try { i = standInfo(S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now())); } catch (x) { toast('Spielstand nicht erkannt'); return; }
+  dialog('Spielstand laden?', `<p>${esc(woher)}:</p><p><b>${esc(infoText(i))}</b></p><p>Dein jetziger Stand (${esc(infoText(standInfo(s)))}) kommt auf die Seite „Vor dem Laden“. So kannst du es rückgängig machen.</p>`, 'Laden', () => standLaden(daten));
+}
+function standLaden(daten) {
+  buchSichern('vorher', '');
+  const jetzt = Date.now(); daten = JSON.parse(JSON.stringify(daten)); daten.t = jetzt; daten.gespeichert = jetzt;
+  s = S.pruefen(daten, jetzt); S.aufholen(s, jetzt); S.sitzungStart(s);
+  ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null;
+  lokalSpeichern(); kontoSpeichern(); allesNeu(); zentrieren(165, 480);
+  toast('Spielstand geladen');
+}
+async function standText() {
+  const json = JSON.stringify(s);
+  try {
+    const st = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+    const b = new Uint8Array(await new Response(st).arrayBuffer()); let bin = ''; for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    return 'BURGWERK1:' + btoa(bin);
+  } catch (x) { return 'BURGWERK0:' + btoa(unescape(encodeURIComponent(json))); }
+}
+async function textLesen(t) {
+  t = (t || '').replace(/\s+/g, '');
+  if (t.startsWith('{')) return JSON.parse(t);
+  const m = /BURGWERK([01]):([A-Za-z0-9+/=]+)/.exec(t); if (!m) throw new Error('kein Burgwerk-Text');
+  const bin = atob(m[2]);
+  if (m[1] === '0') return JSON.parse(decodeURIComponent(escape(bin)));
+  const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+async function textKopieren() {
+  lokalSpeichern(); const t = await standText();
+  try { await navigator.clipboard.writeText(t); toast('Spielstand kopiert (' + Math.ceil(t.length / 1000) + ' Tausend Zeichen)'); return; } catch (x) { }
+  dialog('Spielstand kopieren', `<p>Halte den Text lange gedrückt, tippe auf „Alle auswählen“ und dann auf „Kopieren“.</p><textarea id="buchText" class="feld text" readonly>${esc(t)}</textarea>`, 'Fertig');
+  const ta = $('buchText'); ta.focus(); ta.select();
+}
+function textEinfuegen() {
+  dialog('Spielstand einfügen', `<p>Füge hier den kopierten Text ein (lange drücken, „Einfügen“).</p><textarea id="buchText" class="feld text" placeholder="BURGWERK1:…"></textarea>`, 'Prüfen', async () => {
+    const t = $('buchText').value;
+    try { ladenFragen(await textLesen(t), 'Im Text gefunden'); } catch (x) { toast('Text nicht erkannt'); }
+  });
+  $('dlgOk').classList.remove('rot');
+}
 
 // ---------- Hauptschleife ----------
 let letzte = Date.now(), takt = 0;
@@ -1125,6 +1238,7 @@ function schleife() {
   if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte') blattZeichnen(); }
   if (takt % 40 === 0) lokalSpeichern();
   if (takt % 120 === 0) kontoSpeichern();
+  if (takt % 240 === 3) buchAuto();
 }
 
 function starten(hot) {
@@ -1136,6 +1250,7 @@ function starten(hot) {
   if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
   lokalSpeichern();
   setInterval(schleife, 250);
+  buchLokalLaden(); buchAuto();
   kontoVerbinden();
   window.claude?.hot?.snapshot?.(() => ({ s }));
 }

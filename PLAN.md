@@ -241,6 +241,14 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Alte Spielstände:** Die Chronik zählt erst ab dem Update („Beginn der Chronik“), Rekorde starten bei 0.
 - **Ein Monat:** Bis zum König dauert es weiter etwa 30 Tage; daran ändert sich nichts.
 
+## Entscheidungen für das Spielstandbuch
+
+- **Spielstandbuch mit Kopieren und Einfügen:** Knopf „Spielstandbuch“ in der Krone unter der Chronik. Oben steht, ob der Stand im Claude-Konto und auf dem Handy gesichert ist.
+- **Seiten:** eine automatische Seite (jede Stunde), zwei eigene Seiten mit selbst gewähltem Namen (leer: Rang und Tag) und die Seite „Vor dem Laden“.
+- **Vor dem Laden** kommt der jetzige Stand automatisch auf die Seite „Vor dem Laden“, so lässt sich das Laden rückgängig machen. Ein geladener Stand bekommt keine Offline-Zeit gutgeschrieben.
+- **Ohne Claude-Konto** liegen die Seiten im Speicher des Handys; sobald das Konto erreichbar ist, werden sie dort abgelegt.
+- **Als Text:** „Spielstand kopieren“ legt einen gepackten Text (etwa 5.000 Zeichen, beginnt mit BURGWERK1:) in die Zwischenablage. Geht das nicht, erscheint der Text zum Markieren. „Spielstand einfügen“ prüft den Text und zeigt vor dem Laden, was drin steckt.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -253,6 +261,7 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 5. **Reich:** Außenposten, Ochsenkarren, Handel, Reichskarte, Fisch und Adelshof, Kaisertitel. *Erledigt.*
 5b. **Gold und Großbauten:** Stadtkasse, Privilegien, Sofort fertig, Königsviertel mit drei Großbauten. *Erledigt.*
 6. **Endspiel:** Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat. *Erledigt.*
+7. **Spielstandbuch:** Sicherungen im Claude-Konto, Kopieren und Einfügen. *Erledigt.*
 
 ## Noch offen, wird später entschieden
 
