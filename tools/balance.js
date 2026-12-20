@@ -1,5 +1,5 @@
 // Balance-Test: Ein Bot spielt und misst die Zeit bis zu jedem Auftrag der Krone.
-// node tools/balance.js [Minuten zwischen Besuchen] [-v]
+// node tools/balance.js [Minuten zwischen Besuchen] [-v] [--rang=N] [--dynastie=N] [--load=] [--save=]
 // Tagsüber (16 h) schaut der Bot im Takt vorbei, nachts schläft er 8 h.
 const S = require('../js/spiel.js'), D = require('../js/daten.js');
 const takt = +(process.argv[2] || 30) * 60, laut = process.argv.includes('-v');
@@ -89,6 +89,8 @@ function besuch() {
   // Mit --sofort: Großbau-Abschnitte sofort fertigstellen, wenn mehr als 3 Mio. übrig bleiben
   if (sofortNutzen) for (const id in s.plaetze) { const k = S.sofortKosten(s, id); if (k != null && D.GEBAEUDE[s.plaetze[id].b].gross && s.gold - k > 3e6) { S.sofort(s, id); log.push([t, 'sofort ' + id]); } }
   if (s.auftragFertig && !S.aufsteigen(s)) { log.push([t, 'Aufstieg: ' + S.rang(s).name]); meilen.push([t, S.rang(s).name]); }
+  // Dynastie: erfüllte Kaiser-Aufträge sofort abholen
+  if (s.dynastie && !S.dynastieAbschliessen(s)) { log.push([t, 'Kaiser-Auftrag ' + (s.dynastie.nr - 1) + ' erfüllt']); meilen.push([t, 'Kaiser-Auftrag ' + (s.dynastie.nr - 1)]); }
   if (s.rang >= RC.ab) reichBesuch();
   for (let n = 0; n < 25; n++) {
     const r = S.raten(s), z = s.zuletzt || { prod: {} }, w = [];
@@ -175,7 +177,9 @@ const ende = 120 * tag;
 const goldLog = process.argv.includes('-g'), goldZeilen = []; let goldTag = -1;
 const zielRang = +(process.argv.find(a => a.startsWith('--rang=')) || '--rang=3').slice(7);
 const speichern = (process.argv.find(a => a.startsWith('--save=')) || '').slice(7);
-while (t < ende && !(s.rang >= zielRang && s.auftragFertig)) {
+const dynZiel = +(process.argv.find(a => a.startsWith('--dynastie=')) || '--dynastie=0').slice(11);
+const fertig = () => dynZiel ? !!(s.dynastie && s.dynastie.nr > dynZiel) : s.rang >= zielRang && s.auftragFertig;
+while (t < ende && !fertig()) {
   const stunde = (t % tag) / 3600;
   if (goldLog && Math.floor(t / tag) !== goldTag) { goldTag = Math.floor(t / tag); const v = S.verteidigungTeile(s); goldZeilen.push([goldTag, s.rang, Math.round(s.gold), Math.round(s.gesamt.gold - s.gesamt.markt), Math.round(s.gesamt.markt), Math.round(s.gesamt.kontor || 0), Math.round(s.gesamt.kosten || 0), Math.round(v.wache), S.verteidigung(s), Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0), S.einwohner(s)]); }
   if (stunde < 16) { besuch(); S.vorspulen(s, takt, 10); t += takt; }
@@ -184,9 +188,10 @@ while (t < ende && !(s.rang >= zielRang && s.auftragFertig)) {
 if (speichern) require('fs').writeFileSync(speichern, JSON.stringify({ s, t, meilen }));
 if (goldLog) { console.log('Tag Rang Gold Steuern(ges) Markt(ges) Kontor(ges) Kosten(ges) Wache Verteidigung Karren Einwohner'); for (const z of goldZeilen) console.log(z.join(' ')); }
 if (laut) for (const [z, a] of log) console.log(fmt(z).padStart(8), a);
-for (const [z, n] of meilen) console.log((n.startsWith('Gründung') || n.includes('Stufe') ? n : 'Aufstieg: ' + n) + ' nach', fmt(z), '(' + (z / tag).toFixed(1) + ' Tage)');
-console.log(s.rang >= zielRang && s.auftragFertig ? 'Auftrag ' + D.AUFTRAEGE[s.rang].name + ' erfüllt nach' : 'Abbruch nach', fmt(t), '(' + (t / tag).toFixed(1) + ' Tage)');
+for (const [z, n] of meilen) console.log((n.startsWith('Gründung') || n.includes('Stufe') || n.startsWith('Kaiser-Auftrag') ? n : 'Aufstieg: ' + n) + ' nach', fmt(z), '(' + (z / tag).toFixed(1) + ' Tage)');
+console.log(dynZiel ? (fertig() ? dynZiel + ' Kaiser-Aufträge erfüllt nach' : 'Abbruch nach') : s.rang >= zielRang && s.auftragFertig ? 'Auftrag ' + D.AUFTRAEGE[s.rang].name + ' erfüllt nach' : 'Abbruch nach', fmt(t), '(' + (t / tag).toFixed(1) + ' Tage)');
 console.log('Einwohner', S.einwohner(s), 'Fachwerk', S.hauser(s).filter(h => s.plaetze[h].fw).length + '/' + S.hauser(s).length, 'Bürgerhaus', S.hauser(s).filter(h => s.plaetze[h].bh).length, 'Steinhaus', S.hauser(s).filter(h => s.plaetze[h].sh).length, 'Patrizier', S.hauser(s).filter(h => s.plaetze[h].ph).length, 'Burg', s.plaetze.burg ? s.plaetze.burg.lvl : 0, 'Verteidigung', S.verteidigung(s), 'Zufriedenheit', Math.round(s.zufrieden * 100) + ' %', 'Unmut', Math.round(s.unmut), 'Gold', Math.round(s.gold));
+if (s.dynastie) console.log('Kaiser-Auftrag', s.dynastie.nr, S.dynastieAuftrag(s).map(z => z.text + ' ' + z.wert + '/' + z.ziel).join(', '), 'Sterne', s.dynastie.sterne);
 console.log('Auftrag:', S.auftrag(s).map(z => z.text + ' ' + z.wert + '/' + z.ziel).join(', '));
 console.log('Gebäude:', Object.entries(s.plaetze).map(([id, p]) => p.b + p.lvl).join(' '));
 for (const id in s.reich.posten) { const o = s.reich.posten[id]; console.log(id, 'Stufe', o.stufe, 'Einwohner', S.postenEinwohner(o), 'Zufrieden', Math.round(o.zufrieden * 100) + ' %', 'Karren', o.karren, 'geliefert', Math.round(o.gesamt.geliefert), 'Waren', JSON.stringify(Object.fromEntries(Object.entries(o.waren).map(([k, v]) => [k, Math.round(v)]))), 'Gebäude', Object.values(o.plaetze).map(p => p.b + p.lvl).join(' ')); }

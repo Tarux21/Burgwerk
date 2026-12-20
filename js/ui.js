@@ -389,7 +389,7 @@ function schutzHtml() {
   return h + `<p class="text">Je mehr Einwohner ein Schutzgebäude abdeckt, desto seltener trifft ein Unglück die Stadt.</p>`;
 }
 function leisteZeichnen() {
-  const an = ui.ort === 'reich' && ['karte', 'stadt', 'handel'].includes(ui.reiter) ? 'reich' : ['info', 'stadt', 'handel'].includes(ui.reiter) ? 'karte' : ui.reiter;
+  const an = ui.ort === 'reich' && ['karte', 'stadt', 'handel'].includes(ui.reiter) ? 'reich' : ['info', 'stadt', 'handel'].includes(ui.reiter) ? 'karte' : ui.reiter === 'chronik' ? 'krone' : ui.reiter;
   $('leiste').innerHTML = NAV.map(([id, n, i]) => `<button data-r="${id}" class="${an === id ? 'an' : ''}" aria-label="${n}"><i><svg viewBox="0 0 22 22">${i}</svg></i>${n}</button>`).join('');
   document.documentElement.style.setProperty('--leiste', $('leiste').offsetHeight + 'px');
 }
@@ -442,6 +442,9 @@ $('blattInhalt').addEventListener('click', e => {
   const a = e.target.closest('[data-a]');
   if (a && a.dataset.a === 'erschliessen') { const f = S.erschliessen(s, ui.gebiet); toast(f || D.GEBIETE[ui.gebiet].name + ' wird erkundet'); allesNeu(); return; }
   if (a && a.dataset.a === 'aufsteigen') { aufstieg(); return; }
+  if (a && a.dataset.a === 'chronik') { oeffnen('chronik'); return; }
+  if (a && a.dataset.a === 'zurKrone') { oeffnen('krone'); return; }
+  if (a && a.dataset.a === 'dynastie') { dynastieAbholen(); return; }
   if (a && a.dataset.a === 'postenAuf') { postenAufstieg(); return; }
   const rs = e.target.closest('[data-reise]'); if (rs) { ortWechseln(rs.dataset.reise); return; }
   if (ui.reiter !== 'bauen') return;
@@ -462,11 +465,57 @@ function hinweis() {
 }
 
 const saechlich = n => ['Weiler', 'Dorf', 'Marktflecken'].includes(n), zum = n => saechlich(n) ? 'zum' : 'zur', dein = n => saechlich(n) ? 'dein' : 'deine';
+// Titel mit Ehrentitel aus Ruhmessternen, z. B. „Kaiser der Große“
+function titelVoll() { const e = s.dynastie ? S.ehrentitel(s.dynastie.sterne) : ''; return S.rang(s).titel + (e ? ' ' + e : ''); }
+const STERN = '<svg class="ico" viewBox="0 0 20 20" style="display:inline-block;vertical-align:-3px"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8z" fill="#ffcf3f" stroke="#4a3020" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+function dynastieHtml() {
+  const d = s.dynastie, z = S.dynastieAuftrag(s), fertig = z.every(x => x.ok), n = S.naechsterEhrentitel(d.sterne);
+  let h = `<div class="dyn-kopf"><h3>Auftrag des Kaisers Nr. ${d.nr}</h3><b>${STERN} ${d.sterne}</b></div>`;
+  h += `<p class="text">Jeder Auftrag ist etwas größer als der letzte. Es gibt kein Ende.</p>`;
+  for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${zahl(x.ziel)}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
+  h += `<div class="item belohnung"><span><b>Belohnung</b><small>${zahl(S.dynastieBelohnung(s))} Gold und ein Ruhmesstern ${STERN}</small></span></div>`;
+  if (fertig) h += `<button class="knopf" data-a="dynastie">Belohnung abholen</button>`;
+  h += `<p class="text">${n ? `Noch ${n[0] - d.sterne} ${n[0] - d.sterne === 1 ? 'Stern' : 'Sterne'} bis zum Ehrentitel <b>„${esc(n[1])}“</b>.` : 'Du trägst den höchsten Ehrentitel.'} Ehrentitel: ${D.CFG.dynastie.titel.map(([k, t]) => k + ' Sterne „' + esc(t) + '“').join(', ')}.</p>`;
+  return h;
+}
+function dynastieAbholen() {
+  const vorher = S.ehrentitel(s.dynastie.sterne), gold = S.dynastieBelohnung(s);
+  const f = S.dynastieAbschliessen(s); if (f) { toast(f); return; }
+  const neu = S.ehrentitel(s.dynastie.sterne);
+  if (neu !== vorher) dialog('Neuer Ehrentitel!', `<p>Du bist jetzt <b>${esc(titelVoll())}</b>.</p><p>${zahl(gold)} Gold sind in der Stadtkasse. Der nächste Auftrag des Kaisers wartet.</p>`);
+  else toast(`Ruhmesstern ${s.dynastie.sterne}! ${zahl(gold)} Gold erhalten`);
+  allesNeu();
+}
+// Chronik: Zeitleiste der Ränge und Ehrentitel, darunter Rekorde (zählt ab Beginn der Chronik)
+function chronikHtml() {
+  const c = s.chronik, rk = S.rekorde(s), e = c.eintraege;
+  const krone = '<svg viewBox="0 0 24 20" width="16" height="14"><path d="M3 17l-1-10 5 4 4-7 4 7 5-4-1 10z" fill="#ffcf3f" stroke="#4a3020" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  const letzterRang = [...e].reverse().find(x => x.art !== 'titel');
+  let h = '<div class="zeitleiste">';
+  for (const x of e) {
+    const tag = `<small> · Tag ${S.spieltag(x.uhr)}</small>`;
+    if (x.art === 'titel') h += `<div class="zl-eintrag"><i class="zl-punkt stern">${STERN}</i><b>Ehrentitel „${esc(x.titel)}“</b>${tag}</div>`;
+    else {
+      const name = x.art === 'beginn' ? 'Beginn der Chronik: ' + D.RAENGE[x.rang].name : x.rang === 0 ? 'Weiler gegründet' : D.RAENGE[x.rang].name;
+      h += `<div class="zl-eintrag"><i class="zl-punkt${x === letzterRang ? ' jetzt' : ''}">${x === letzterRang ? krone : ''}</i><b>${esc(name)}</b>${tag}</div>`;
+    }
+  }
+  for (let r = s.rang + 1; r < D.RAENGE.length; r++) h += `<div class="zl-eintrag offen"><i class="zl-punkt"></i><b>${esc(D.RAENGE[r].name)}</b></div>`;
+  h += '</div>';
+  const kurz = n => n >= 1e6 ? (n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : zahl(n);
+  h += `<h3>Rekorde</h3><div class="werte">
+    <div class="wert"><span>Meiste Einwohner</span><b>${zahl(rk.einwohner)}</b></div><div class="wert"><span>Steuern pro Stunde</span><b>${zahl(rk.steuern)}</b></div>
+    <div class="wert"><span>Angriffe abgewehrt</span><b>${zahl(rk.abgewehrt)} von ${zahl(rk.angriffe)}</b></div><div class="wert"><span>Waren aus dem Reich</span><b>${kurz(rk.geliefert)}</b></div>
+    <div class="wert"><span>Feste gefeiert</span><b>${zahl(rk.feste)}</b></div><div class="wert"><span>Gold eingenommen</span><b>${kurz(rk.gold)}</b></div></div>`;
+  if (e[0] && e[0].art === 'beginn') h += `<p class="text">Die Chronik zählt seit Tag ${S.spieltag(e[0].uhr)}. Was vorher geschah, ist nicht überliefert.</p>`;
+  h += `<button class="knopf zweit" data-a="zurKrone">Zurück zur Krone</button>`;
+  return h;
+}
 function kroneHtml() {
   if (imPosten()) return postenKroneHtml();
   const z = S.auftrag(s), R = S.rang(s), A = D.AUFTRAEGE[s.rang];
-  let h = `<div class="werte"><div class="wert"><span>Rang</span><b>${esc(R.name)}</b></div><div class="wert"><span>Dein Titel</span><b>${esc(R.titel)}</b></div></div>`;
-  if (!A && s.rang >= 6) h += `<p class="text ok">Du bist Kaiser! Dein Reich ist vollendet. Baue die übrigen Großbauten aus und sammle alle Privilegien.</p>`;
+  let h = `<div class="werte"><div class="wert"><span>Rang</span><b>${esc(R.name)}</b></div><div class="wert"><span>Dein Titel</span><b>${esc(titelVoll())}</b></div></div>`;
+  if (s.dynastie) h += dynastieHtml();
   if (A) {
     h += `<h3>Auftrag der Krone: ${esc(A.name)}</h3>`;
     for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${x.ziel}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
@@ -476,6 +525,7 @@ function kroneHtml() {
     } else h += `<p class="text">Erfülle alle Ziele, dann steigt ${dein(R.name)} ${esc(R.name)} ${zum(D.RAENGE[s.rang + 1].name)} ${esc(D.RAENGE[s.rang + 1].name)} auf.</p>`;
     if (s.rang >= D.CFG.reich.ab) h += `<p class="text">Tochterstädte gründest du über den Reiter <b>Reich</b>.</p>`;
   }
+  h += `<button class="knopf zweit" data-a="chronik" style="margin:10px 0 4px">Chronik deiner Herrschaft</button>`;
   if (s.unmut > 0) {
     const u = D.CFG.unmut;
     h += `<p class="text warnung">${S.streik(s) ? 'Deine Bewohner streiken: Betriebe arbeiten nur halb so schnell.' : S.wegzug(s) > 0 ? `${Math.round(S.wegzug(s) * 100)} % deiner Bewohner sind weggezogen.` : 'Deine Bewohner sind unzufrieden. Bleibt das so, ziehen sie weg.'} Mach sie wieder zufrieden (über ${Math.round(u.erholung * 100)} %).</p>`;
@@ -754,13 +804,13 @@ $('teilInhalt').addEventListener('click', e => {
 });
 
 function blattZeichnen() {
-  const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
+  const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet', 'chronik'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
   $('blatt').hidden = !blatt; $('teil').hidden = !teil;
   document.body.classList.toggle('geteilt', teil);
   if (blatt) {
-    $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
+    $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'chronik' ? 'Chronik deiner Herrschaft' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
     const schluessel = [r, ui.ort, ui.platz, ui.gebiet].join('|'), scroll = schluessel === ui.blattStand ? $('blattInhalt').scrollTop : 0; ui.blattStand = schluessel;
-    $('blattInhalt').innerHTML = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : gebietHtml();
+    $('blattInhalt').innerHTML = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : r === 'chronik' ? chronikHtml() : gebietHtml();
     $('blattInhalt').scrollTop = scroll;
   }
   if (teil) {
@@ -1013,7 +1063,7 @@ function aufstieg() {
   const R = S.rang(s), neu = Object.values(D.GEBAEUDE).filter(g => g.ab === s.rang).map(g => g.name);
   const land = Object.values(D.GEBIETE).filter(g => g.ab === s.rang && !g.gesperrt).map(g => g.name);
   schliessen();
-  dialog(`${['Weiler', 'Dorf', 'Marktflecken'].includes(alt) ? 'Dein' : 'Deine'} ${alt} ist jetzt ${['Dorf', 'Marktflecken'].includes(R.name) ? 'ein' : 'eine'} ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 6 ? `<p>Du bist Kaiser! Drei Tochterstädte versorgen deine Hauptstadt, Karren ziehen durch das ganze Reich.</p>` : s.rang >= 5 ? `<p>Die Krone ist dein! Jetzt beginnt das Reich: Über den Reiter <b>Reich</b> gründest du Tochterstädte, zuerst ein Fischerdorf an der Küste. Ochsenkarren bringen Fisch, Wein und Salz in die Hauptstadt.</p><p>Im Norden der Stadt liegt das Königsviertel: Räume dort Plätze für Großbauten, Kathedrale, Turnierplatz oder Königspalast. Für den Kaisertitel muss ein Großbau fertig sein.</p><p>Der neue Auftrag der Krone führt dich zum Kaiser.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p><p>Die Stadtwache will jetzt Sold: Er geht jede Stunde aus der Stadtkasse. Tippe auf dein Gold, um die Kasse im Rathaus zu sehen. Dort kannst du auch Privilegien der Krone kaufen.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p><p>Im Rathaus kannst du jetzt Feste ausrufen. Ab jetzt kann es auch brennen oder eine Missernte geben: Feuerwache und Brunnen schützen davor.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p><p>Ab jetzt spürst du die Jahreszeiten: Im Winter tragen die Felder weniger und die Häuser heizen mit Holz. Ab und zu kommt ein Wanderhändler an den Markt.</p>` : ''}`);
+  dialog(`${['Weiler', 'Dorf', 'Marktflecken'].includes(alt) ? 'Dein' : 'Deine'} ${alt} ist jetzt ${['Dorf', 'Marktflecken'].includes(R.name) ? 'ein' : 'eine'} ${R.name}!`, `<p>Du bist jetzt <b>${esc(R.titel)}</b>.</p>${neu.length ? `<p>Neu zu bauen: ${esc(neu.join(', '))}.</p>` : ''}${land.length ? `<p>Neues Land zum Erkunden: ${esc(land.join(', '))}.</p>` : ''}${s.rang >= 6 ? `<p>Du bist Kaiser! Drei Tochterstädte versorgen deine Hauptstadt, Karren ziehen durch das ganze Reich.</p><p>Jetzt beginnt deine Dynastie: Im Reiter <b>Krone</b> warten die Aufträge des Kaisers, ohne Ende. Jeder bringt Gold und einen Ruhmesstern, Sterne bringen Ehrentitel. Deine Erfolge stehen in der <b>Chronik</b>.</p>` : s.rang >= 5 ? `<p>Die Krone ist dein! Jetzt beginnt das Reich: Über den Reiter <b>Reich</b> gründest du Tochterstädte, zuerst ein Fischerdorf an der Küste. Ochsenkarren bringen Fisch, Wein und Salz in die Hauptstadt.</p><p>Im Norden der Stadt liegt das Königsviertel: Räume dort Plätze für Großbauten, Kathedrale, Turnierplatz oder Königspalast. Für den Kaisertitel muss ein Großbau fertig sein.</p><p>Der neue Auftrag der Krone führt dich zum Kaiser.</p>` : R.haus4 ? `<p>Deine Bewohner wünschen sich jetzt Wein, Salz und ein Badehaus. Damit wachsen Steinhäuser zu Patrizierhäusern.</p><p>Mach den Burghügel frei und baue dort deine Burg. Wein und Salz kaufst du im Kontor bei Fernhändlern. Ab jetzt kann auch ein fremdes Heer heranziehen.</p>` : R.haus3 ? `<p>Deine Bewohner wünschen sich jetzt Kirche und Heiler. Damit wachsen Bürgerhäuser zu Steinhäusern.</p><p>Am Stadttor im Südwesten baust du die Stadtmauer. Ab jetzt ziehen ab und zu Wölfe und Raubritter heran: Mauer, Kaserne und Waffen schützen dich. Ab Stufe 4 brauchen Ausbauten Werkzeug.</p><p>Die Stadtwache will jetzt Sold: Er geht jede Stunde aus der Stadtkasse. Tippe auf dein Gold, um die Kasse im Rathaus zu sehen. Dort kannst du auch Privilegien der Krone kaufen.</p>` : R.haus2 ? `<p>Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zu Bürgerhäusern. Auf dem Marktplatz ist Platz für Markt und Taverne.</p><p>Im Rathaus kannst du jetzt Feste ausrufen. Ab jetzt kann es auch brennen oder eine Missernte geben: Feuerwache und Brunnen schützen davor.</p>` : R.haus ? `<p>Deine Bewohner wünschen sich jetzt ${esc(R.haus.map(warenName).join(' und '))}. Gut versorgte Hütten wachsen zu Fachwerkhäusern.</p><p>Ab jetzt spürst du die Jahreszeiten: Im Winter tragen die Felder weniger und die Häuser heizen mit Holz. Ab und zu kommt ein Wanderhändler an den Markt.</p>` : ''}`);
   lokalSpeichern();
 }
 

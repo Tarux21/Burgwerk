@@ -125,7 +125,7 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 
 - **Tochterstädte**, wie oben beschrieben: Das Reich wächst weiter.
 - **Großbauten:** Kathedrale, Turnierplatz und Königspalast im Königsviertel (siehe unten). Später vielleicht Hafen und Bibliothek.
-- **Endlose Dynastie:** Nach dem Königstitel kommen endlose Aufträge der Krone mit steigender Schwierigkeit und Belohnung. Dazu gibt es eine Chronik deiner Herrschaft mit Jahren, Rekorden und Erfolgen.
+- **Endlose Dynastie:** Ab dem Kaisertitel kommen endlose, nummerierte Aufträge des Kaisers, jeder 20 % größer. Belohnung: Gold und ein Ruhmesstern, mit Ehrentiteln. Dazu gibt es die Chronik deiner Herrschaft mit Zeitleiste und Rekorden (siehe unten).
 
 ## Technik
 
@@ -231,6 +231,16 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Außenposten** sind 1,35-fach größer, die Fischer am Strand stehen weiter auseinander.
 - Man kann weiter herauszoomen, bis die ganze Stadt aufs Handy passt. Spielwerte und Balance ändern sich nicht.
 
+## Entscheidungen für Dynastie und Chronik
+
+- **Variante A „Ruhmessterne“:** Ab Kaiser zeigt die Krone den „Auftrag des Kaisers Nr. X“. Drei Ziele, gezählt ab Auftragsbeginn: Waren aus dem Reich liefern, eine Ware herstellen (wechselt reihum: Brot, Werkzeug, Kleidung, Bier, Kerzen, Waffen, Fleisch) und Gold einnehmen.
+- **Belohnung nur Gold und Ehre:** Gold und ein Ruhmesstern. Jeder Auftrag ist 20 % größer, die Belohnung auch. Start: 200.000 Waren aus dem Reich, 2 Mio. Gold, Belohnung 1,5 Mio. Gold.
+- **Ehrentitel:** 5 Sterne „der Weise“, 10 „der Große“, 25 „der Unsterbliche“ (z. B. „Kaiser der Weise“).
+- **Bot-Messung** (2 Besuche am Tag): Auftrag 1 und 2 je 2,5 Tage, dann 3 / 3,5 / 4,5 / 5,5 Tage. „der Weise“ kommt etwa 16 Tage nach dem Kaisertitel.
+- **Variante B „Zeitleiste und Rekorde“:** Die Chronik (Knopf in der Krone) zeigt jeden Aufstieg und jeden Ehrentitel mit Spieltag; kommende Ränge gestrichelt. Rekorde: meiste Einwohner, Steuern pro Stunde, Angriffe abgewehrt, Waren aus dem Reich, Feste, Gold gesamt.
+- **Alte Spielstände:** Die Chronik zählt erst ab dem Update („Beginn der Chronik“), Rekorde starten bei 0.
+- **Ein Monat:** Bis zum König dauert es weiter etwa 30 Tage; daran ändert sich nichts.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -242,7 +252,7 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste, Feuerwache. *Erledigt.*
 5. **Reich:** Außenposten, Ochsenkarren, Handel, Reichskarte, Fisch und Adelshof, Kaisertitel. *Erledigt.*
 5b. **Gold und Großbauten:** Stadtkasse, Privilegien, Sofort fertig, Königsviertel mit drei Großbauten. *Erledigt.*
-6. **Endspiel:** Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
+6. **Endspiel:** Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat. *Erledigt.*
 
 ## Noch offen, wird später entschieden
 

@@ -7,7 +7,8 @@ function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
     gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0, kosten: 0, geliefert: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
     uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 },
-    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 }, privilegien: {}, kasseFehlt: 0 };
+    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 }, privilegien: {}, kasseFehlt: 0, dynastie: null, chronik: null };
+  s.chronik = chronikNeu(s, 'rang');
   for (const id in PRIVILEGIEN) s.privilegien[id] = 0;
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
   for (const id in CFG.start.gebaeude) { const [b, l] = CFG.start.gebaeude[id]; s.plaetze[id] = { b, lvl: l, bau: null, pause: false }; }
@@ -20,7 +21,11 @@ function neuesEreignis() { return { sitzung: 0, naechstes: CFG.ereignisse.erstes
 function pruefen(s, jetzt) {
   const n = neu(jetzt);
   if (!s || typeof s !== 'object' || !s.plaetze) return n;
+  const ohneChronik = !s.chronik || typeof s.chronik !== 'object';
   for (const k in n) if (s[k] === undefined) s[k] = n[k];
+  // Alte Spielstände: Die Chronik beginnt jetzt (ohne Vergangenheit)
+  if (ohneChronik) s.chronik = chronikNeu(s, 'beginn');
+  if (s.rang >= CFG.dynastie.ab && !s.dynastie) s.dynastie = dynastieNeu(s, 1, 0);
   if (!s.waren) s.waren = {};
   if (!s.gesamt) s.gesamt = {};
   for (const w in WAREN) { if (typeof s.waren[w] !== 'number') s.waren[w] = 0; if (typeof s.gesamt[w] !== 'number') s.gesamt[w] = 0; }
@@ -322,6 +327,7 @@ function schritt(s, dt) {
   // Steuern
   const gold = steuer(s, ew) * m;
   s.gold += gold; s.gesamt.gold += gold;
+  if (s.chronik) { const r = s.chronik.rekorde; if (ew > r.einwohner) r.einwohner = ew; const sh = steuer(s, ew) * 60; if (sh > r.steuern) r.steuern = sh; }
   // Stadtkasse: Sold und Unterhalt; was fehlt, schwächt Verteidigung und Zufriedenheit
   const kk = kasse(s), betrag = kk.summe * dt / 3600, bezahlt = Math.max(0, Math.min(s.gold, betrag));
   s.gold -= bezahlt; s.gesamt.kosten += bezahlt;
@@ -367,6 +373,7 @@ function ueberfallSchritt(s, dt, ew) {
   u.ungelesen = (u.ungelesen || 0) + 1; u.zahl++; u.kommt = null;
   u.naechster = C.abstand[0] + zufall(s) * (C.abstand[1] - C.abstand[0]);
   if (b.sieg) s.gesamt.abgewehrt = (s.gesamt.abgewehrt || 0) + 1;
+  if (s.chronik) { s.chronik.rekorde.angriffe++; if (b.sieg) s.chronik.rekorde.abgewehrt++; }
 }
 function reparaturKosten(s, id) { const p = s.plaetze[id]; if (!p) return {}; const k = kosten(p.b, p.lvl), r = {}; for (const w in k) r[w] = Math.ceil(k[w] * CFG.ueberfall.reparatur); return r; }
 function reparieren(s, id) {
@@ -583,6 +590,7 @@ function fest(s, id) {
   zahlen(s, festKosten(s, id));
   s.ereignis.effekte.push({ art: f.effekt, wert: f.wert, bis: s.uhr + F.dauer, quelle: id, fest: true });
   s.ereignis.festPause = s.uhr + F.dauer + F.pause;
+  if (s.chronik) s.chronik.rekorde.feste++;
   return null;
 }
 
@@ -810,7 +818,56 @@ function kannAufsteigen(s) {
 function aufsteigen(s) {
   const f = kannAufsteigen(s); if (f) return f;
   s.rang++; s.auftragFertig = false;
+  chronikEintrag(s, { art: 'rang', rang: s.rang });
+  if (s.rang >= CFG.dynastie.ab && !s.dynastie) s.dynastie = dynastieNeu(s, 1, 0);
   if (s.rang === 3) s.ueberfall = { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 };
+  return null;
+}
+
+// ---------- Chronik: Zeitleiste und Rekorde (zählt ab Spielbeginn bzw. ab dem Update) ----------
+function chronikNeu(s, art) {
+  return { eintraege: [{ art, rang: s.rang || 0, uhr: s.uhr || 0 }],
+    rekorde: { einwohner: 0, steuern: 0, angriffe: 0, abgewehrt: 0, feste: 0, geliefert0: (s.gesamt && s.gesamt.geliefert) || 0, gold0: (s.gesamt && s.gesamt.gold) || 0 } };
+}
+function chronikEintrag(s, e) { if (s.chronik) s.chronik.eintraege.push({ ...e, uhr: s.uhr }); }
+function rekorde(s) {
+  const r = s.chronik ? s.chronik.rekorde : chronikNeu(s, 'beginn').rekorde;
+  return { einwohner: r.einwohner, steuern: Math.round(r.steuern), angriffe: r.angriffe, abgewehrt: r.abgewehrt, feste: r.feste,
+    geliefert: Math.floor((s.gesamt.geliefert || 0) - r.geliefert0), gold: Math.floor((s.gesamt.gold || 0) - r.gold0) };
+}
+function spieltag(uhr) { return Math.floor(uhr / 86400) + 1; }
+
+// ---------- Dynastie: endlose Aufträge des Kaisers ----------
+const DY = CFG.dynastie, DY_WAREN = Object.keys(DY.waren);
+function schoen(x) { const e = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, x))) - 1)); return Math.round(x / e) * e; }
+function dynastieNeu(s, nr, sterne) {
+  const start = { geliefert: s.gesamt.geliefert || 0, gold: s.gesamt.gold || 0 };
+  for (const w of DY_WAREN) start[w] = s.gesamt[w] || 0;
+  return { nr, sterne, start };
+}
+function dynastieAuftrag(s) {
+  const d = s.dynastie; if (!d) return [];
+  const f = Math.pow(DY.wachstum, d.nr - 1), w = DY_WAREN[(d.nr - 1) % DY_WAREN.length];
+  const ziele = [
+    { id: 'geliefert', text: 'Waren aus dem Reich liefern', ziel: schoen(DY.geliefert * f), wert: (s.gesamt.geliefert || 0) - d.start.geliefert },
+    { id: 'ware', ware: w, text: WAREN[w].name + ' herstellen', ziel: schoen(DY.waren[w] * f), wert: (s.gesamt[w] || 0) - (d.start[w] || 0) },
+    { id: 'gold', text: 'Gold einnehmen', ziel: schoen(DY.gold * f), wert: (s.gesamt.gold || 0) - d.start.gold }];
+  return ziele.map(z => ({ ...z, wert: Math.floor(Math.max(0, z.wert)), ok: z.wert >= z.ziel }));
+}
+function dynastieBelohnung(s) { return s.dynastie ? schoen(DY.belohnung * Math.pow(DY.wachstum, s.dynastie.nr - 1)) : 0; }
+function ehrentitel(sterne) { let t = ''; for (const [n, name] of DY.titel) if (sterne >= n) t = name; return t; }
+function naechsterEhrentitel(sterne) { return DY.titel.find(([n]) => sterne < n) || null; }
+function kannDynastieAbschliessen(s) {
+  if (!s.dynastie) return 'Erst als Kaiser';
+  return dynastieAuftrag(s).every(z => z.ok) ? null : 'Auftrag noch nicht erfüllt';
+}
+function dynastieAbschliessen(s) {
+  const f = kannDynastieAbschliessen(s); if (f) return f;
+  const d = s.dynastie, alt = ehrentitel(d.sterne);
+  s.gold += dynastieBelohnung(s);
+  s.dynastie = dynastieNeu(s, d.nr + 1, d.sterne + 1);
+  const neuT = ehrentitel(s.dynastie.sterne);
+  if (neuT !== alt) chronikEintrag(s, { art: 'titel', titel: neuT, sterne: s.dynastie.sterne });
   return null;
 }
 
@@ -835,6 +892,7 @@ const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schrit
   posten, postenFertig, postenPlatz, postenPlatzOffen, postenLager, postenAus, POSTEN_EIN, handelStufe, postenEinwohner, postenDienst, postenVerteilen, karrenRate, karrenKosten, kannKarrenKaufen, karrenKaufen, handelSetzen,
   kannGruenden, gruenden, postenGebaeudeErlaubt, kannPostenBauen, postenBauen, postenMaxStufe, kannPostenAusbauen, postenAusbauen, postenAbrissErstattung, kannPostenAbreissen, postenAbreissen, postenPause,
   postenAuftrag, kannPostenAufsteigen, postenAufsteigen, reichSchritt,
+  chronikEintrag, rekorde, spieltag, dynastieAuftrag, dynastieBelohnung, ehrentitel, naechsterEhrentitel, kannDynastieAbschliessen, dynastieAbschliessen,
   grossBonus, grossFertig, privileg, privilegPreis, kannPrivileg, privilegKaufen, kasse, sofortKosten, kannSofort, sofort, gebietKosten, gebietZeit, karrenLast };
 if (typeof module !== 'undefined') module.exports = SPIEL; else root.SPIEL = SPIEL;
 })(this);

@@ -61,6 +61,9 @@ const CFG = {
   // Privilegien im Rathaus: drei Stufen, Preis je Stufe
   privileg: { ab: 3, preise: [250000, 750000, 2000000] },
   // Sofort fertigstellen: kostet das Doppelte der Steuern, die in der Restzeit hereinkämen
+  // Dynastie: endlose Aufträge des Kaisers, jeder 20 % größer; Belohnung Gold und ein Ruhmesstern. Ziele zählen ab Auftragsbeginn.
+  dynastie: { ab: 6, wachstum: 1.2, geliefert: 200000, gold: 2000000, waren: { brot: 120000, werkzeug: 4000, kleidung: 50000, bier: 40000, kerzen: 32000, waffen: 1000, fleisch: 150000 }, belohnung: 1500000,
+    titel: [[5, 'der Weise'], [10, 'der Große'], [25, 'der Unsterbliche']] },
   sofort: { faktor: 2, min: 1000 },
   // Großbau-Plätze: jeder weitere kostet mehr
   grossPlatz: { kosten: [{ gold: 300000, bretter: 2000, stein: 2500, werkzeug: 300 }, { gold: 800000, bretter: 3000, stein: 3500, werkzeug: 500 }, { gold: 1500000, bretter: 4000, stein: 4000, werkzeug: 800 }], zeit: [28800, 36000, 43200] },

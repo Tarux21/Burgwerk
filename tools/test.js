@@ -415,6 +415,25 @@ ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
   ok(S.auftrag(gb).find(z => z.id === 'grossbau').ok, 'Großbau im Kaiser-Auftrag');
   ok(S.kannAbreissen(gb, 'g2') === 'Kann nicht abgerissen werden', 'Großbau bleibt');
   gb.plaetze.g2 = { b: 'kathedrale', lvl: 5, bau: null, pause: false }; ok(S.schutz(gb, 'heiler') === 1, 'Kathedrale schützt vor Seuche');
+  // Chronik und Dynastie
+  const ch = S.neu(0); ok(ch.chronik.eintraege[0].art === 'rang' && ch.dynastie === null, 'Neues Spiel: Chronik ab Beginn, keine Dynastie');
+  const alt2 = JSON.parse(JSON.stringify(gb)); delete alt2.chronik; delete alt2.dynastie; alt2.gesamt.geliefert = 5000; alt2.gesamt.gold = 9000;
+  const mc = S.pruefen(alt2, 0); const rk = S.rekorde(mc);
+  ok(mc.chronik.eintraege[0].art === 'beginn' && rk.geliefert === 0 && rk.gold === 0 && rk.feste === 0, 'Alter Stand: Chronik zählt erst ab Update');
+  ok(mc.dynastie === null, 'König hat noch keine Dynastie');
+  const ky = S.pruefen(JSON.parse(JSON.stringify(alt2)), 0); ky.rang = 6; S.pruefen(ky, 0);
+  ok(ky.dynastie && ky.dynastie.nr === 1 && ky.dynastie.sterne === 0, 'Kaiser-Stand bekommt Auftrag 1');
+  const za = S.dynastieAuftrag(ky); ok(za.length === 3 && za.every(z => z.wert === 0 && !z.ok), 'Ziele zählen ab Auftragsbeginn');
+  ok(S.dynastieAbschliessen(ky) === 'Auftrag noch nicht erfüllt', 'Erst erfüllen');
+  const erfuellen = () => { for (const z of S.dynastieAuftrag(ky)) { const k = z.id === 'ware' ? z.ware : z.id; ky.gesamt[k] = (ky.gesamt[k] || 0) + z.ziel; } };
+  erfuellen(); const kg0 = ky.gold, bel = S.dynastieBelohnung(ky);
+  ok(bel === D.CFG.dynastie.belohnung && S.dynastieAbschliessen(ky) === null && ky.gold === kg0 + bel && ky.dynastie.nr === 2 && ky.dynastie.sterne === 1, 'Auftrag abschließen: Gold und Stern');
+  ok(S.dynastieAuftrag(ky)[0].ziel === Math.round(D.CFG.dynastie.geliefert * 1.2) && S.dynastieAuftrag(ky)[1].ware !== za[1].ware, 'Nächster Auftrag 20 % größer, andere Ware');
+  for (let i = 0; i < 4; i++) { erfuellen(); S.dynastieAbschliessen(ky); }
+  ok(ky.dynastie.sterne === 5 && S.ehrentitel(5) === 'der Weise' && ky.chronik.eintraege.some(e => e.art === 'titel' && e.titel === 'der Weise'), 'Fünf Sterne: der Weise in der Chronik');
+  ok(S.naechsterEhrentitel(5)[1] === 'der Große' && S.ehrentitel(4) === '', 'Nächster Titel');
+  const n0 = ky.chronik.eintraege.length; ky.rang = 5; ky.auftragFertig = true; S.aufsteigen(ky);
+  ok(ky.chronik.eintraege.length === n0 + 1 && ky.chronik.eintraege[n0].art === 'rang', 'Aufstieg kommt in die Chronik');
   // Laden alter Stand
   const alt = JSON.parse(JSON.stringify(gb)); delete alt.privilegien; delete alt.kasseFehlt; delete alt.gesamt.kosten;
   const neuS = S.pruefen(alt, 0); ok(neuS.privilegien.stapelrecht === 0 && neuS.kasseFehlt === 0 && neuS.gesamt.kosten === 0, 'Migration Kasse und Privilegien');

@@ -37,4 +37,6 @@ Phase 5 „Reich“: Als König öffnet der Reich-Reiter eine Pergamentkarte. Do
 
 Gold und Großbauten: Ab Stadt zahlt die Stadtkasse im Rathaus Sold für die Wache, Vögte und Karren (Tippen aufs Gold öffnet sie); ist sie leer, sinken Verteidigung und Zufriedenheit. Privilegien der Krone als Urkunden mit drei Siegeln. Jede Baustelle hat einen Knopf „Sofort fertig“. Als König räumst du im Königsviertel im Norden Plätze für Kathedrale, Turnierplatz und Königspalast (je 5 Abschnitte); ein fertiger Großbau ist Pflicht für den Kaisertitel.
 
+Dynastie und Chronik: Als Kaiser erfüllst du endlose Aufträge des Kaisers (jeder 20 % größer) für Gold und Ruhmessterne; mit 5, 10 und 25 Sternen gibt es Ehrentitel. Die Chronik deiner Herrschaft (in der Krone) zeigt eine Zeitleiste aller Aufstiege und Ehrentitel sowie deine Rekorde.
+
 Größere Karte: Die Hauptstadt füllt den ganzen Platz innerhalb der Mauer; jedes Gebäude steht auf einem Hof mit Garten oder Arbeitsplatz, dazwischen Wege, Büsche und Bäume. Auch die Außenposten sind größer.
