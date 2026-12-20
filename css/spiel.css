@@ -161,3 +161,4 @@ textarea.feld.text{height:110px;resize:none;font:12px/1.3 monospace;word-break:b
 .karte small.kosten{display:flex}
 .karte{overflow-wrap:anywhere;hyphens:auto}
 textarea.feld.text{font-size:16px}
+.zeile small.teile{display:block;font-size:11px;color:var(--braun2);font-weight:700;text-align:right}

@@ -306,6 +306,7 @@ $('hud').addEventListener('click', e => {
   if (h === 'haendler') { zurHaupt(); oeffnen('haendler'); return zentrieren(HAENDLER_ORT.x, HAENDLER_ORT.y - 30); }
   oeffnen(h);
 });
+const tagenIn = sek => sek >= 86400 ? (sek < 2 * 86400 ? 'einem Tag' : Math.floor(sek / 86400) + ' Tagen') : dauer(sek);
 const tage = sek => sek >= 86400 ? (sek < 2 * 86400 ? '1 Tag' : Math.floor(sek / 86400) + ' Tage') : dauer(sek);
 const festName = id => (D.CFG.feste.arten.find(f => f.id === id) || {}).name || '';
 // ---------- Jahreszeiten ----------
@@ -320,12 +321,12 @@ const SAISON_TEXT = ['Die Wiesen blühen, alles wächst wie gewohnt.', 'Die Feld
 const werteHtml = w => `<div class="werte">${w.map(([a, b, c]) => `<div class="wert"><span>${esc(a)}</span><b>${esc(b)}</b><span>${esc(c)}</span></div>`).join('')}</div>`;
 function jahrDialog() {
   const jz = S.jahreszeit(s), n = (jz.idx + 1) % 4;
-  dialog(`${jz.name}, Jahr ${jz.jahr}`, `<p class="text">Woche ${jz.woche}. ${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${tage(jz.rest)} beginnt der ${esc(JZ.namen[n])}.</p>`);
+  dialog(`${jz.name}, Jahr ${jz.jahr}`, `<p class="text">Woche ${jz.woche}. ${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${tagenIn(jz.rest)} beginnt der ${esc(JZ.namen[n])}.</p>`);
 }
 function titelkarte(jz) {
   const n = JZ.namen[(jz.idx + 1) % 4];
   const el = document.createElement('div'); el.id = 'titelkarte';
-  el.innerHTML = `<div class="tk j${jz.idx}"><svg viewBox="0 0 18 18" class="gross">${ICO['j' + jz.idx]}</svg><div class="name">${esc(jz.name)}</div><div class="unter">Jahr ${jz.jahr} · Woche ${jz.woche}</div><p class="text">${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${esc(tage(jz.rest))} kommt der ${esc(n)}.</p><button class="knopf">Weiter</button></div>`;
+  el.innerHTML = `<div class="tk j${jz.idx}"><svg viewBox="0 0 18 18" class="gross">${ICO['j' + jz.idx]}</svg><div class="name">${esc(jz.name)}</div><div class="unter">Jahr ${jz.jahr} · Woche ${jz.woche}</div><p class="text">${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${esc(tagenIn(jz.rest))} kommt der ${esc(n)}.</p><button class="knopf">Weiter</button></div>`;
   el.querySelector('button').onclick = () => el.remove();
   document.body.appendChild(el);
 }
@@ -336,7 +337,7 @@ function jahreszeitMelden() {
   if (g.beginn < jz.n) { g.beginn = jz.n; g.vor = Math.max(g.vor, jz.n); titelkarte(jz); lokalSpeichern(); return true; }
   if (jz.rest <= JZ.vorwarnung && g.vor < jz.n + 1) {
     g.vor = jz.n + 1; const i = (jz.idx + 1) % 4;
-    dialog(`Der ${JZ.namen[i]} naht`, `<p class="text">In ${tage(jz.rest)} beginnt der ${esc(JZ.namen[i])} und dauert eine Woche.</p>${werteHtml(saisonWirkung(i, S.einwohner(s)))}${i === 3 ? '<p class="text">Lege jetzt Brot und Holz zurück.</p>' : ''}`, 'Verstanden');
+    dialog(`Der ${JZ.namen[i]} naht`, `<p class="text">In ${tagenIn(jz.rest)} beginnt der ${esc(JZ.namen[i])} und dauert eine Woche.</p>${werteHtml(saisonWirkung(i, S.einwohner(s)))}${i === 3 ? '<p class="text">Lege jetzt Brot und Holz zurück.</p>' : ''}`, 'Verstanden');
     lokalSpeichern(); return true;
   }
   return false;
@@ -462,7 +463,7 @@ $('blattInhalt').addEventListener('click', e => {
   const k = e.target.closest('[data-k]'); if (k) { ui.kat = k.dataset.k; blattZeichnen(); return; }
   const c = e.target.closest('[data-b]'); if (!c) return;
   const b = c.dataset.b;
-  if (!S.bezahlbar(s, S.kosten(b, 1))) return toast('Zu wenig Rohstoffe');
+  if (!S.bezahlbar(s, S.kosten(b, 1))) return toast(S.zuWenig ? S.zuWenig(s, S.kosten(b, 1)) : 'Zu wenig Rohstoffe');
   if (ui.platz) { const f = imPosten() ? S.postenBauen(s, ui.ort, ui.platz, b) : S.bauen(s, ui.platz, b); if (f) return toast(f); toast(D.GEBAEUDE[b].name + ' wird gebaut'); schliessen(); return; }
   const freie = imPosten() ? D.POSTEN[ui.ort].plaetze.filter(p => p.typ === D.GEBAEUDE[b].platz && S.postenPlatzOffen(PO(), p) && !PO().plaetze[p.id]) : D.PLAETZE.filter(p => p.typ === D.GEBAEUDE[b].platz && S.platzOffen(s, p) && !s.plaetze[p.id]);
   if (!freie.length) return toast(D.GEBAEUDE[b].platz === 'gross' ? 'Räume zuerst einen Platz im Königsviertel' : 'Gerade ist kein passender Platz frei: ' + D.PLATZNAME[D.GEBAEUDE[b].platz]);
@@ -545,10 +546,10 @@ function kroneHtml() {
   const e = (s.zuletzt && s.zuletzt.erfuellung) || {};
   const WU = S.wuensche(s);
   for (const w in WU) { const v = e[w] ?? 1; h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WUNSCHNAME[w])}</span><div class="balken"><i class="${v < .6 ? 'rot' : ''}" style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)} %</span></div>`; }
-  if (R.haus) { const hs = S.hauser(s), fw = hs.filter(id => s.plaetze[id].fw).length; h += `<p class="text">${fw} von ${hs.length} Häusern sind Fachwerkhäuser. Hütten mit ${R.haus.map(warenName).join(' und ')} wachsen zum Fachwerkhaus mit mehr Bewohnern.</p>`; }
-  if (R.haus2) { const hs = S.hauser(s), bh = hs.filter(id => s.plaetze[id].bh).length; h += `<p class="text">${bh} von ${hs.length} Häusern sind Bürgerhäuser. Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zum Bürgerhaus.</p>`; }
-  if (R.haus3) { const hs = S.hauser(s), sh = hs.filter(id => s.plaetze[id].sh).length; h += `<p class="text">${sh} von ${hs.length} Häusern sind Steinhäuser. Bürgerhäuser mit Kirche und Heiler wachsen zum Steinhaus.</p>`; }
-  if (R.haus4) { const hs = S.hauser(s), ph = hs.filter(id => s.plaetze[id].ph).length; h += `<p class="text">${ph} von ${hs.length} Häusern sind Patrizierhäuser. Steinhäuser mit Wein, Salz und Badehaus wachsen zum Patrizierhaus.</p>`; }
+  if (R.haus) { const hs = S.hauser(s), fw = hs.filter(id => s.plaetze[id].fw).length; h += `<p class="text">${fw} von ${hs.length} Häusern sind schon Fachwerkhäuser oder besser. Hütten mit ${R.haus.map(warenName).join(' und ')} wachsen zum Fachwerkhaus mit mehr Bewohnern.</p>`; }
+  if (R.haus2) { const hs = S.hauser(s), bh = hs.filter(id => s.plaetze[id].bh).length; h += `<p class="text">${bh} von ${hs.length} Häusern sind schon Bürgerhäuser oder besser. Fachwerkhäuser mit Bier aus der Taverne und Kerzen wachsen zum Bürgerhaus.</p>`; }
+  if (R.haus3) { const hs = S.hauser(s), sh = hs.filter(id => s.plaetze[id].sh).length; h += `<p class="text">${sh} von ${hs.length} Häusern sind schon Steinhäuser oder besser. Bürgerhäuser mit Kirche und Heiler wachsen zum Steinhaus.</p>`; }
+  if (R.haus4) { const hs = S.hauser(s), ph = hs.filter(id => s.plaetze[id].ph).length; h += `<p class="text">${ph} von ${hs.length} Häusern sind schon Patrizierhäuser oder besser. Steinhäuser mit Wein, Salz und Badehaus wachsen zum Patrizierhaus.</p>`; }
   if (R.haus5) { const hs = S.hauser(s), ah = hs.filter(id => s.plaetze[id].ah).length; h += `<p class="text">${ah} von ${hs.length} Häusern sind Adelshöfe. Patrizierhäuser mit Fisch aus dem Fischerdorf wachsen zum Adelshof.</p>`; }
   if (s.rang >= 3) h += verteidigungHtml();
   h += `<h3>Land erkunden</h3>`;
@@ -590,10 +591,12 @@ function reichHtmlAlt() { return s.rang >= 3 ? `<p class="text">Hier gründest d
 
 // Netto-Raten pro Minute aus dem letzten Spielschritt: Erzeugung minus Verbrauch durch Bewohner und Betriebe
 function bilanz() {
-  const z = s.zuletzt || { prod: {}, proBetrieb: {}, verbraucht: {} }, n = {};
-  for (const w in D.WAREN) n[w] = (z.prod[w] || 0) - (z.verbraucht[w] || 0) + ((z.kontorKauf || {})[w] || 0);
-  for (const o of Object.values(s.reich.posten)) if (o.zuletzt) { for (const w in o.zuletzt.aus) n[w] += o.zuletzt.aus[w]; for (const w in o.zuletzt.ein) n[w] -= o.zuletzt.ein[w]; }
-  for (const id in z.proBetrieb) { const g = D.GEBAEUDE[s.plaetze[id] ? s.plaetze[id].b : ''] ; if (g && g.ein) for (const w in g.ein) n[w] -= z.proBetrieb[id] * g.ein[w]; }
+  const z = s.zuletzt || { prod: {}, proBetrieb: {}, verbraucht: {} }, n = {}, plus = {}, minus = {};
+  for (const w in D.WAREN) { plus[w] = (z.prod[w] || 0) + ((z.kontorKauf || {})[w] || 0); minus[w] = z.verbraucht[w] || 0; }
+  for (const o of Object.values(s.reich.posten)) if (o.zuletzt) { for (const w in o.zuletzt.aus) plus[w] += o.zuletzt.aus[w]; for (const w in o.zuletzt.ein) minus[w] += o.zuletzt.ein[w]; }
+  for (const id in z.proBetrieb) { const g = D.GEBAEUDE[s.plaetze[id] ? s.plaetze[id].b : ''] ; if (g && g.ein) for (const w in g.ein) minus[w] += z.proBetrieb[id] * g.ein[w]; }
+  for (const w in D.WAREN) n[w] = plus[w] - minus[w];
+  Object.defineProperty(n, 'teile', { value: { plus, minus } });
   return n;
 }
 function ketteHtml(ware, markiere) {
@@ -610,7 +613,7 @@ function lagerHtml() {
   for (const w in D.WAREN) {
     if ((D.WAREN[w].ab || 0) > s.rang || (w === 'fisch' && !S.fischAktiv(s) && !s.waren.fisch)) continue;
     const netto = n[w];
-    h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WAREN[w].name)}</span><div class="balken"><i class="${netto < -0.05 ? 'rot' : ''}" style="width:${Math.min(100, s.waren[w] / cap * 100)}%"></i></div><span>${zahl(s.waren[w])} · ${netto >= -0.05 ? '+' : '−'}${komma(Math.abs(netto))}/min</span></div>`;
+    h += `<div class="zeile"><span style="display:flex;gap:4px;align-items:center">${ico(w)}${esc(D.WAREN[w].name)}</span><div class="balken"><i class="${netto < -0.05 ? 'rot' : ''}" style="width:${Math.min(100, s.waren[w] / cap * 100)}%"></i></div><span>${zahl(s.waren[w])} · ${netto >= -0.05 ? '+' : '−'}${komma(Math.abs(netto))}/min${n.teile.plus[w] > 0.05 && n.teile.minus[w] > 0.05 ? `<small class="teile">+${komma(n.teile.plus[w])} / −${komma(n.teile.minus[w])}</small>` : ''}</span></div>`;
   }
   h += `<p class="text">Platz pro Ware: ${zahl(cap)}. Ist eine Ware voll, hören ihre Betriebe auf, bis wieder Platz ist.</p>`;
   if (s.rang >= 1) { h += `<h3>Ketten</h3>`; for (const k in D.KETTEN) h += ketteHtml(k); }

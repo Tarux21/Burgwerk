@@ -901,7 +901,7 @@ function aufholen(s, jetzt) {
 }
 
 const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
-  kosten, bauzeit, bezahlbar, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, istPatrizierhaus, marktSetzen, kontorSetzen, burgStufe, burgBonus, maxStufe, hausZiel,
+  kosten, bauzeit, bezahlbar, zuWenig, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, istPatrizierhaus, marktSetzen, kontorSetzen, burgStufe, burgBonus, maxStufe, hausZiel,
   wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   jahreszeit, felderFaktor, heizen, effekte, effektSumme, effektFaktor, sitzungStart, ereignisTick, haendlerKommt, haendlerHandeln, unglueck, schutz, festKosten, kannFest, fest,
   kannErschliessen, erschliessen, kannAufsteigen, aufsteigen, istAdelshof, wuensche, fischAktiv,
