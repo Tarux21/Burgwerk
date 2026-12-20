@@ -25,7 +25,6 @@ function pruefen(s, jetzt) {
   for (const k in n) if (s[k] === undefined) s[k] = n[k];
   // Alte Spielstände: Die Chronik beginnt jetzt (ohne Vergangenheit)
   if (ohneChronik) s.chronik = chronikNeu(s, 'beginn');
-  if (s.rang >= CFG.dynastie.ab && !s.dynastie) s.dynastie = dynastieNeu(s, 1, 0);
   if (!s.waren) s.waren = {};
   if (!s.gesamt) s.gesamt = {};
   for (const w in WAREN) { if (typeof s.waren[w] !== 'number') s.waren[w] = 0; if (typeof s.gesamt[w] !== 'number') s.gesamt[w] = 0; }
@@ -35,6 +34,16 @@ function pruefen(s, jetzt) {
   if (!s.kontor || typeof s.kontor !== 'object') s.kontor = {};
   if (!s.ueberfall || typeof s.ueberfall !== 'object') s.ueberfall = n.ueberfall;
   if (!Array.isArray(s.ueberfall.berichte)) s.ueberfall.berichte = [];
+  for (const k of ['naechster', 'zahl', 'ungelesen']) if (!Number.isFinite(s.ueberfall[k])) s.ueberfall[k] = n.ueberfall[k];
+  // Zahlen absichern (z. B. aus eingefügtem Text)
+  const zahlOk = (k, d, min, max) => { if (!Number.isFinite(s[k])) s[k] = d; if (min !== undefined) s[k] = Math.min(max, Math.max(min, s[k])); };
+  zahlOk('gold', n.gold); zahlOk('zufrieden', n.zufrieden, 0, 1); zahlOk('rang', 0, 0, RAENGE.length - 1); s.rang = Math.floor(s.rang); zahlOk('unmut', 0);
+  for (const w in s.waren) if (!Number.isFinite(s.waren[w])) s.waren[w] = 0;
+  if (!s.chronik.eintraege || !Array.isArray(s.chronik.eintraege)) s.chronik.eintraege = [];
+  { const r = chronikNeu(s, 'beginn').rekorde; if (!s.chronik.rekorde || typeof s.chronik.rekorde !== 'object') s.chronik.rekorde = r; for (const k in r) if (!Number.isFinite(s.chronik.rekorde[k])) s.chronik.rekorde[k] = r[k]; }
+  if (s.dynastie && (typeof s.dynastie !== 'object' || !Number.isFinite(s.dynastie.nr) || !s.dynastie.start || typeof s.dynastie.start !== 'object')) s.dynastie = dynastieNeu(s, 1, (s.dynastie && Number.isFinite(s.dynastie.sterne)) ? s.dynastie.sterne : 0);
+  if (s.dynastie && !Number.isFinite(s.dynastie.sterne)) s.dynastie.sterne = 0;
+  if (s.rang >= CFG.dynastie.ab && !s.dynastie) s.dynastie = dynastieNeu(s, 1, 0);
   if (typeof s.uhr !== 'number') s.uhr = 0;
   if (typeof s.zufall !== 'number') s.zufall = 12345;
   if (typeof s.kalender !== 'number') s.kalender = 0;

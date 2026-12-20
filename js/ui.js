@@ -1075,9 +1075,24 @@ function aufstieg() {
 
 // ---------- Speichern: Handy-Browser sofort, Claude-Konto wenn verfügbar ----------
 function lokalLaden() { try { return JSON.parse(localStorage.getItem(LS)); } catch (e) { return null; } }
-function lokalSpeichern() { try { s.gespeichert = Date.now(); localStorage.setItem(LS, JSON.stringify(s)); } catch (e) { } }
+let lokalFehler = false, gesperrt = false, abgleich = false, verbindet = false;
+function lokalSpeichern() {
+  if (gesperrt) return;
+  const alt = s.gespeichert;
+  try { s.gespeichert = Date.now(); localStorage.setItem(LS, JSON.stringify(s)); lokalFehler = false; }
+  catch (e) { s.gespeichert = alt; if (!lokalFehler) toast('Der Speicher auf dem Handy ist voll. Spielstand nicht gesichert.'); lokalFehler = true; }
+}
+// Nur ein Fenster spielt: Ein neu geöffnetes Fenster übernimmt, die anderen ruhen
+const FENSTER = Math.random().toString(36).slice(2), LS_FENSTER = 'burgwerk-fenster';
+window.addEventListener('storage', e => {
+  if (e.key !== LS_FENSTER || !e.newValue || e.newValue.startsWith(FENSTER) || gesperrt) return;
+  gesperrt = true;
+  dialog('Burgwerk ist woanders geöffnet', '<p>Du spielst gerade in einem anderen Fenster weiter. Damit sich die Spielstände nicht gegenseitig überschreiben, ruht dieses Fenster.</p>', 'Hier weiterspielen', () => location.reload());
+  $('dlgOk').classList.remove('rot');
+});
 let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0;
-async function kontoVerbinden() {
+async function kontoVerbinden(lokalZeit) {
+  if (verbindet || kontoBereit) return; verbindet = true;
   try {
     const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
     if (!db || !user) return;
@@ -1086,21 +1101,28 @@ async function kontoVerbinden() {
     const snap = await doc.get();
     konto = doc; kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
     if (snap.exists) {
-      const d = snap.data(), daten = d && d.stand ? JSON.parse(d.stand) : null;
-      if (daten && (daten.gespeichert || 0) > (s.gespeichert || 0) + 1000) {
-        s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); willkommen(z); allesNeu();
+      let daten = null; try { const d = snap.data(); daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
+      // Konto gewinnt, wenn es neuer ist als der Handy-Stand beim Start, oder wenn das Handy noch keinen Stand hatte
+      if (daten && daten.plaetze && !gesperrt && (!lokalZeit || (daten.gespeichert || 0) > lokalZeit + 1000)) {
+        if (lokalZeit) buchSichern('vorher');
+        s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
+        ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null;
+        $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
+        willkommen(z); toast('Spielstand aus dem Claude-Konto geladen');
       }
       kontoBereit = true;
       buchKontoLaden();
     } else if (!(snap.metadata && snap.metadata.fromCache)) { kontoBereit = true; buchKontoLaden(); }
   } catch (e) { }
+  verbindet = false; abgleich = true;
 }
 async function kontoSpeichern() {
-  if (!konto || !kontoBereit) return;
+  if (!konto || !kontoBereit || gesperrt) return;
   try { lokalSpeichern(); await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert }); kontoZuletzt = Date.now(); } catch (e) { }
 }
 let verstecktSeit = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
+window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSpeichern(); });
+document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden && !kontoBereit) kontoVerbinden(s.gespeichert); if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
 
 
 // ---------- Spielstandbuch: automatische Seite, zwei eigene Seiten, "Vor dem Laden"; dazu Kopieren und Einfügen ----------
@@ -1139,11 +1161,11 @@ function buchSichern(k, name, stand) {
   try { localStorage.setItem(BUCH_LS + k, JSON.stringify({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info })); } catch (x) { }
   buchKontoSchreiben(k);
 }
-function buchAuto() { if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
+function buchAuto() { if (!abgleich || gesperrt) return; if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
 function buchHtml() {
   const ko = konto && kontoBereit, kz = kontoZuletzt;
   let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
-    + `<div class="wert"><span>Dieses Handy</span><b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span></div></div>`;
+    + `<div class="wert"><span>Dieses Handy</span>${lokalFehler ? '<b class="aus">nicht gesichert</b><span>Speicher ist voll</span>' : `<b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span>`}</div></div>`;
   h += `<p class="text">Drei Seiten${ko ? ' im Claude-Konto' : ''}. So kannst du zu einem früheren Stand zurück, z. B. nach einem Fehler.</p>`;
   for (const k of ['auto', 's1', 's2', 'vorher']) {
     const e = buch[k]; if (k === 'vorher' && !e) continue;
@@ -1166,7 +1188,11 @@ function buchSeiteSichern(k) {
 }
 function buchSeiteLaden(k) { const e = buch[k]; if (!e) return; try { ladenFragen(JSON.parse(e.stand), BUCH[k] + (e.name ? ` „${e.name}“` : '')); } catch (x) { toast('Seite ist beschädigt'); } }
 function ladenFragen(daten, woher) {
-  let i; try { i = standInfo(S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now())); } catch (x) { toast('Spielstand nicht erkannt'); return; }
+  let i;
+  try {
+    if (!daten || typeof daten !== 'object' || !daten.plaetze || !Object.keys(daten.plaetze).length || typeof daten.uhr !== 'number') throw new Error('kein Spielstand');
+    const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); S.vorspulen(probe, 10, 5); i = standInfo(probe);
+  } catch (x) { toast('Spielstand nicht erkannt'); return; }
   dialog('Spielstand laden?', `<p>${esc(woher)}:</p><p><b>${esc(infoText(i))}</b></p><p>Dein jetziger Stand (${esc(infoText(standInfo(s)))}) kommt auf die Seite „Vor dem Laden“. So kannst du es rückgängig machen.</p>`, 'Laden', () => standLaden(daten));
 }
 function standLaden(daten) {
@@ -1211,8 +1237,13 @@ function textEinfuegen() {
 // ---------- Hauptschleife ----------
 let letzte = Date.now(), takt = 0;
 function schleife() {
-  const jetzt = Date.now(), dt = Math.min(5, (jetzt - letzte) / 1000) * TEMPO;
+  if (gesperrt) return;
+  const jetzt = Date.now(), roh = (jetzt - letzte) / 1000;
   letzte = jetzt;
+  if (document.hidden) return;
+  // Lange Pause ohne Wechsel in den Hintergrund (Takt gedrosselt): Zeit wie offline nachholen
+  if (roh > 5) { const z = S.aufholen(s, jetzt); willkommen(z); allesNeu(); return; }
+  const dt = Math.max(0, roh) * TEMPO;
   const vorher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau]));
   S.vorspulen(s, dt, 5); s.t = jetzt;
   const nachher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau]));
@@ -1248,10 +1279,12 @@ function starten(hot) {
   allesNeu(); zentrieren(165, 480);
   if (!hot || !hot.s) willkommen(z);
   if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
+  const lokalZeit = (lokalLaden() || {}).gespeichert || 0;
+  try { localStorage.setItem(LS_FENSTER, FENSTER + ':' + Date.now()); } catch (e) { }
   lokalSpeichern();
   setInterval(schleife, 250);
-  buchLokalLaden(); buchAuto();
-  kontoVerbinden();
+  buchLokalLaden();
+  kontoVerbinden(lokalZeit);
   window.claude?.hot?.snapshot?.(() => ({ s }));
 }
 window.BW = { get s() { return s; }, ereignisZeigen, ui, allesNeu, tippen, gebietTippen, zentrieren, oeffnen, ortWechseln, stadtTippen };
