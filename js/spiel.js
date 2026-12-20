@@ -93,6 +93,7 @@ function pruefen(s, jetzt) {
   zahlenBegrenzen(s);
   if (!s.gebiete || typeof s.gebiete !== 'object') s.gebiete = {};
   for (const id of Object.keys(s.gebiete)) if (!eigen(GEBIETE, id) || !s.gebiete[id] || typeof s.gebiete[id] !== 'object') delete s.gebiete[id];
+    else { const g = s.gebiete[id]; if (g.fertig) s.gebiete[id] = { fertig: true }; else { if (!Number.isFinite(g.rest)) g.rest = 0; if (!Number.isFinite(g.gesamt) || g.gesamt <= 0) g.gesamt = Math.max(1, g.rest); } }
   s.v = CFG.version;
   return s;
 }

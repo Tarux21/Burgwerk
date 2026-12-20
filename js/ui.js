@@ -1099,8 +1099,14 @@ function lokalSpeichern() {
 const FENSTER = Math.random().toString(36).slice(2), LS_FENSTER = 'burgwerk-fenster';
 window.addEventListener('storage', e => {
   if (e.key !== LS_FENSTER || !e.newValue || e.newValue.startsWith(FENSTER) || gesperrt) return;
+  lokalSpeichern(); // letzten Stand abgeben, bevor dieses Fenster ruht
   gesperrt = true;
-  dialog('Burgwerk ist woanders geöffnet', '<p>Du spielst gerade in einem anderen Fenster weiter. Damit sich die Spielstände nicht gegenseitig überschreiben, ruht dieses Fenster.</p>', 'Hier weiterspielen', () => location.reload());
+  dialog('Burgwerk ist woanders geöffnet', '<p>Du spielst gerade in einem anderen Fenster weiter. Damit sich die Spielstände nicht gegenseitig überschreiben, ruht dieses Fenster.</p>', 'Hier weiterspielen', () => {
+    // Übernehmen und warten, bis das andere Fenster seinen letzten Stand abgelegt hat (höchstens 3 s)
+    let vor = null; try { vor = localStorage.getItem(LS); localStorage.setItem(LS_FENSTER, FENSTER + ':' + Date.now()); } catch (x) { }
+    const ab = Date.now(), warten = () => { let jetzt = vor; try { jetzt = localStorage.getItem(LS); } catch (x) { } if (jetzt !== vor || Date.now() - ab > 3000) location.reload(); else setTimeout(warten, 100); };
+    toast('Einen Moment …'); setTimeout(warten, 100);
+  });
   $('dlgOk').classList.remove('rot');
 });
 let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0;
@@ -1110,7 +1116,8 @@ async function kontoVerbinden(lokalZeit) {
   const vergleich = { zeit: lokalZeit };
   const lauf = kontoAbgleich(vergleich).catch(() => { });
   await Promise.race([lauf, new Promise(r => setTimeout(r, 8000))]);
-  vergleich.zeit = null; // kommt die Antwort später, zählt der Stand von dann
+  // Kommt die Antwort später, zählt weiter der Stand beim Start: ist das Konto neuer, wird es übernommen
+  // (der Handy-Stand kommt vorher auf „Vor dem Laden“)
   abgleich = true; buchAuto();
   lauf.then(() => { verbindet = false; });
 }
@@ -1118,7 +1125,7 @@ async function kontoVerbinden(lokalZeit) {
 async function kontoLesen() {
   const snap = await konto.get();
   if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return { daten: null, zeit: 0, sicher: !(snap.metadata && snap.metadata.fromCache) };
-  let daten = null, zeit = 0; try { const d = snap.data(); zeit = (d && d.gespeichert) || 0; daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
+  let daten = null, zeit = 0; try { const d = snap.data(); zeit = Number(d && d.gespeichert); if (!Number.isFinite(zeit) || zeit < 0) zeit = 0; daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
   return { daten, zeit, sicher: true };
 }
 // Einen fremden Stand übernehmen (Konto): vorher den eigenen auf „Vor dem Laden“ sichern
@@ -1138,7 +1145,7 @@ async function kontoAbgleich(vergleich) {
   konto = db.doc('data/users/' + id + '/spielstand'); kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
   const k = await kontoLesen();
   if (!k.sicher) { konto = null; return; }
-  const lokal = vergleich.zeit === null ? s.gespeichert : vergleich.zeit;
+  const lokal = vergleich.zeit;
   // Konto gewinnt, wenn es neuer ist als der Handy-Stand, oder wenn das Handy noch keinen Stand hatte
   if (k.daten && !gesperrt && (!lokal || k.zeit > lokal + 1000)) standUebernehmen(k.daten, !!lokal, 'Spielstand aus dem Claude-Konto geladen');
   kontoStand = k.zeit;
@@ -1168,21 +1175,28 @@ document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (
 const BUCH = { auto: 'Automatisch · jede Stunde', s1: 'Seite 1', s2: 'Seite 2', vorher: 'Vor dem Laden' }, BUCH_LS = 'burgwerk-buch-';
 const buch = {};
 function standInfo(x) { return { rang: S.rang(x).name, tag: S.spieltag(x.uhr || 0), ew: S.einwohner(x), sterne: x.dynastie ? x.dynastie.sterne : 0 }; }
-function infoText(i) { return `${i.rang} · Tag ${i.tag} · ${zahl(i.ew)} Einwohner${i.sterne ? ' · ' + i.sterne + ' ★' : ''}`; }
+function infoText(i) { if (!i || i.rang === '?') return 'Seite beschädigt'; return `${i.rang} · Tag ${i.tag} · ${zahl(i.ew)} Einwohner${i.sterne ? ' · ' + i.sterne + ' ★' : ''}`; }
 function wann(ms) {
   const m = Math.floor((Date.now() - ms) / 60000);
   if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Minute${m > 1 ? 'n' : ''}`;
   if (m < 24 * 60) { const h = Math.floor(m / 60); return `vor ${h} Stunde${h > 1 ? 'n' : ''}`; }
   const d = new Date(ms); return `am ${d.getDate()}.${d.getMonth() + 1}.`;
 }
-function buchLokalLaden() { for (const k in BUCH) { try { const e = JSON.parse(localStorage.getItem(BUCH_LS + k)); if (e && e.stand) buch[k] = { ...e, ort: 'handy' }; } catch (e) { } } }
+// Eine Buchseite nur mit allen Feldern annehmen; Anzeige-Felder auf sichere Werte bringen
+function buchEintrag(e, ort) {
+  if (!e || typeof e !== 'object' || typeof e.stand !== 'string' || !e.stand) return null;
+  const g = Number(e.gespeichert), i = e.info && typeof e.info === 'object' ? e.info : {}, n = x => Number.isFinite(Number(x)) ? Number(x) : 0;
+  return { stand: e.stand, gespeichert: Number.isFinite(g) ? g : 0, name: typeof e.name === 'string' ? e.name.slice(0, 30) : '', ort,
+    info: { rang: typeof i.rang === 'string' ? i.rang.slice(0, 30) : '?', tag: n(i.tag), ew: n(i.ew), sterne: n(i.sterne) } };
+}
+function buchLokalLaden() { for (const k in BUCH) { try { const e = buchEintrag(JSON.parse(localStorage.getItem(BUCH_LS + k)), 'handy'); if (e) buch[k] = e; } catch (e) { } } }
 async function buchKontoLaden() {
   if (!konto) return;
   for (const k in BUCH) {
     try {
       const snap = await kontoBuch(k).get(); if (!snap.exists) { if (buch[k] && !(snap.metadata && snap.metadata.fromCache)) buchKontoSchreiben(k); continue; }
-      const e = snap.data();
-      if (e && e.stand && (!buch[k] || e.gespeichert >= buch[k].gespeichert)) { buch[k] = { ...e, ort: 'konto' }; try { localStorage.setItem(BUCH_LS + k, JSON.stringify(e)); } catch (x) { } }
+      const e = buchEintrag(snap.data(), 'konto');
+      if (e && (!buch[k] || e.gespeichert >= buch[k].gespeichert)) { buch[k] = e; try { const { ort, ...rest } = e; localStorage.setItem(BUCH_LS + k, JSON.stringify(rest)); } catch (x) { } }
       else if (buch[k] && buch[k].gespeichert > (e.gespeichert || 0)) buchKontoSchreiben(k);
     } catch (e) { }
   }
@@ -1330,7 +1344,7 @@ function starten(hot) {
   try { roh = localStorage.getItem(LS); } catch (e) { }
   if (hot && hot.s) daten = hot.s; else if (roh) { try { daten = JSON.parse(roh); } catch (e) { kaputt = true; } }
   let z;
-  try { s = S.pruefen(daten, Date.now()); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
+  try { s = S.pruefen(daten, Date.now()); if (daten && !Object.values(s.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus'); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
   catch (e) { kaputt = true; s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); }
   if (kaputt) { try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (e) { } }
   try { S.sitzungStart(s); allesNeu(); }

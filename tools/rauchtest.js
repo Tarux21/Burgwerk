@@ -10,19 +10,19 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
 (async () => {
   const browser = await chromium.launch();
   const jsFehler = [];
-  async function seite({ stand, roh, konto, ctx, haengt } = {}) {
+  async function seite({ stand, roh, konto, ctx, haengt, spaet } = {}) {
     const c = ctx || await browser.newContext({ ...devices['Pixel 7'], permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await c.newPage();
     p.on('pageerror', e => jsFehler.push(e.message));
-    await p.addInitScript(([stand, roh, konto, haengt]) => {
+    await p.addInitScript(([stand, roh, konto, haengt, spaet]) => {
       if (roh != null && !sessionStorage.getItem('gesetzt')) { localStorage.setItem('burgwerk-spielstand', roh); sessionStorage.setItem('gesetzt', '1'); }
       if (stand && !sessionStorage.getItem('gesetzt')) { stand.gespeichert = Date.now(); stand.t = Date.now(); localStorage.setItem('burgwerk-spielstand', JSON.stringify(stand)); sessionStorage.setItem('gesetzt', '1'); }
       if (konto) {
         window.__db = konto;
-        const db = { doc: pfad => ({ get: () => haengt ? new Promise(() => { }) : Promise.resolve({ exists: pfad in window.__db, data: () => window.__db[pfad], metadata: { fromCache: false } }), set: async v => { window.__db[pfad] = JSON.parse(JSON.stringify(v)); } }) };
+        const db = { doc: pfad => ({ get: () => { const a = () => ({ exists: pfad in window.__db, data: () => window.__db[pfad], metadata: { fromCache: false } }); return haengt ? new Promise(() => { }) : spaet && !window.__spaetDurch ? new Promise(r => setTimeout(() => { window.__spaetDurch = true; r(a()); }, spaet)) : Promise.resolve(a()); }, set: async v => { window.__db[pfad] = JSON.parse(JSON.stringify(v)); } }) };
         window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
       }
-    }, [stand, roh, konto, haengt]);
+    }, [stand, roh, konto, haengt, spaet]);
     await p.goto(URL); await p.waitForTimeout(1500);
     return p;
   }
@@ -107,6 +107,39 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   if (await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Spielstand laden?') { await p.click('#dlgOk'); await p.waitForTimeout(400); }
   ok(await p.evaluate(() => ({}).b === undefined && ({}).gold === undefined && !('fremd' in BW.s.plaetze) && !Object.prototype.hasOwnProperty.call(BW.s.plaetze, '__proto__')), 'Kein __proto__ und keine fremden Plätze');
   ok(await p.evaluate(() => Object.values(BW.s.plaetze).some(p => p.b === 'rathaus')), 'Spiel läuft weiter');
+
+  await p.context().close();
+
+  // 10) Konto antwortet erst nach dem Zeitlimit mit einem neueren Stand: wird übernommen, Handy-Stand gesichert
+  const altHandy = S.neu(0); altHandy.gold = 111;
+  altHandy.gespeichert = altHandy.t = Date.now() - 3 * 86400e3;
+  const neuKonto = S.neu(0); neuKonto.gold = 999999; neuKonto.gespeichert = neuKonto.t = Date.now() - 12 * 3600e3;
+  p = await seite({ roh: JSON.stringify(altHandy), spaet: 10000, konto: { 'data/users/u1/spielstand': { stand: JSON.stringify(neuKonto), gespeichert: neuKonto.gespeichert } } });
+  await p.waitForTimeout(10500);
+  ok(await p.evaluate(() => BW.s.gold > 900000), 'Spät antwortendes, neueres Konto übernommen');
+  ok(await p.evaluate(() => !!localStorage.getItem('burgwerk-buch-vorher')), 'Handy-Stand vor spätem Konto gesichert');
+  await p.context().close();
+
+  // 11) Beschädigte Buchseiten legen das Spielstandbuch nicht lahm
+  p = await seite({ stand: handy }); await zu(p);
+  await p.evaluate(() => { localStorage.setItem('burgwerk-buch-s1', '{"stand":"{}","gespeichert":1}'); localStorage.setItem('burgwerk-buch-s2', '{"stand":"x","info":"<b>","name":5}'); });
+  await p.reload(); await p.waitForTimeout(1200); await zu(p);
+  await p.evaluate(() => BW.oeffnen('buch')); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !!document.querySelector('[data-a="kopieren"]')), 'Buch trotz kaputter Seiten');
+  await p.context().close();
+
+  // 12) Lokaler Stand ohne Rathaus gilt als beschädigt
+  const ohne = S.neu(0); ohne.plaetze = {};
+  p = await seite({ stand: ohne });
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Spielstand beschädigt', 'Stand ohne Rathaus abgefangen');
+  await p.context().close();
+
+  // 13) Fensterwechsel: das bisher aktive Fenster gibt seinen letzten Stand ab
+  p = await seite({ stand: handy }); await zu(p);
+  const p3 = await seite({ ctx: p.context() }); await p.waitForTimeout(400);
+  await p3.evaluate(() => { document.getElementById('dialog').hidden = true; BW.s.gold = 22222; });
+  await p.click('#dlgOk'); await p.waitForTimeout(4500);
+  { const g = await p.evaluate(() => [BW.s.gold, document.getElementById('dlgTitel').textContent, document.getElementById('dialog').hidden]); ok(g[0] >= 22222, 'Letzter Stand des anderen Fensters übernommen ' + JSON.stringify(g)); }
 
   ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
   await browser.close();
