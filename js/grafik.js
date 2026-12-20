@@ -747,9 +747,17 @@ function geruest(f) {
     `<rect x="-20" y="-50" width="40" height="6" rx="3" fill="#00000055" stroke="none"/><rect x="-20" y="-50" width="${40 * Math.max(0, Math.min(1, f))}" height="6" rx="3" fill="#ffcf3f" stroke="none"/>`;
 }
 
+// Freier Bauplatz: gestrichelter Kreis mit Zeichen für die Art (Wald, Hang, Fluss, frei), sonst ein Plus
+const PLATZ_ICON = {
+  wald: `<path d="M0,-13l-7,9h4l-5,7h16l-5,-7h4z" fill="#5fa83a" stroke="${F.st}" stroke-width="1.3" stroke-linejoin="round"/><rect x="-1.2" y="3" width="2.4" height="3" fill="#7a5f45" stroke="none"/>`,
+  hang: `<path d="M-8,5l5,-11 4,5 3,-3 5,9z" fill="#b9b2a6" stroke="${F.st}" stroke-width="1.3" stroke-linejoin="round"/>`,
+  fluss: `<path d="M-8,-2q4,-4 8,0t8,0M-8,3q4,-4 8,0t8,0" fill="none" stroke="#3d8fd1" stroke-width="2"/>`,
+  frei: `<path d="M-6,5v-7l6,-5 6,5v7z" fill="#fbf3df" stroke="${F.st}" stroke-width="1.3" stroke-linejoin="round"/>`
+};
 function platzMarke(typ, hell) {
-  const f = hell ? '#ffcf3f99' : '#ffffff66', r = hell ? '#b8432c' : F.st;
-  return `<ellipse cx="0" cy="0" rx="20" ry="10" fill="${f}" stroke="${r}" stroke-dasharray="4 3" stroke-width="1.8"/><path d="M-5,0H5M0,-5V5" stroke="${r}" stroke-width="2"/>`;
+  const f = hell ? '#ffcf3fcc' : '#ffffffaa', r = hell ? '#b8432c' : F.st;
+  const ic = PLATZ_ICON[typ] ? `<g transform="translate(0,-4)">${PLATZ_ICON[typ]}</g>` : `<path d="M-5,0H5M0,-5V5" stroke="${r}" stroke-width="2"/>`;
+  return `<ellipse cx="0" cy="0" rx="20" ry="10" fill="${f}" stroke="${r}" stroke-dasharray="4 3" stroke-width="1.8"/>${ic}`;
 }
 
 // ---------- Stadtmauer rund um die Stadt ----------

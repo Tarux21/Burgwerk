@@ -37,6 +37,12 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
     ok(await p.evaluate(() => BW.ui.reiter) === r, 'Reiter ' + r);
   }
   ok(await p.evaluate(() => !!localStorage.getItem('burgwerk-buch-auto')), 'Automatische Buchseite ohne Konto');
+  // Ziel-Leiste: erstes Ziel sichtbar, „Zeigen“ wählt den Holzfäller zum Setzen
+  await p.evaluate(() => { BW.oeffnen('karte'); document.getElementById('dialog').hidden = true; }); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !document.getElementById('ziel').hidden && document.getElementById('ziel').textContent.includes('Ziel 1 von 6')), 'Ziel-Leiste zeigt Ziel 1');
+  await p.click('#ziel button'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => BW.ui.setzen === 'holzfaeller' && document.getElementById('ziel').hidden), 'Zeigen wählt den Holzfäller');
+  await p.evaluate(() => { document.getElementById('abbruch').click(); });
 
   // 2) Kopieren und Einfügen: hin und zurück
   await p.evaluate(() => { BW.s.gold = 12345; BW.oeffnen('buch'); });

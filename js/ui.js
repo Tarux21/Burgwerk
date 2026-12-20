@@ -473,6 +473,36 @@ $('blattInhalt').addEventListener('click', e => {
   if (!freie.length) return toast(D.GEBAEUDE[b].platz === 'gross' ? 'Räume zuerst einen Platz im Königsviertel' : 'Gerade ist kein passender Platz frei: ' + D.PLATZNAME[D.GEBAEUDE[b].platz]);
   ui.reiter = 'karte'; ui.setzen = b; hinweis(); allesNeu();
 });
+// ---------- Ziel-Leiste: erste Schritte, danach das nächste Ziel des Auftrags ----------
+function zielDaten() {
+  const e = s.einstieg, E = D.EINSTIEG;
+  if (e.schritt < E.length) { const z = E[e.schritt]; return { klein: `Ziel ${e.schritt + 1} von ${E.length} · Belohnung ${zahl(z.gold)} Gold`, text: z.text + (z.b ? ' ' + platzZeichen(D.GEBAEUDE[z.b].platz) : ''), knopf: 'Zeigen', a: 'einstieg' }; }
+  const A = D.AUFTRAEGE[s.rang], ziele = S.auftrag(s); if (!A || !ziele.length) return null;
+  if (s.auftragFertig || ziele.every(z => z.ok)) return { klein: 'Auftrag erfüllt', text: `<b>${esc(A.name)}</b>: steige in der Krone auf`, knopf: 'Krone', a: 'krone', voll: true };
+  const i = ziele.findIndex(z => !z.ok), z = ziele[i];
+  return { klein: `Auftrag · Ziel ${i + 1} von ${ziele.length}`, text: `${esc(z.text)}: <b>${zahl(z.wert)} / ${zahl(z.ziel)}</b>`, knopf: 'Zeigen', a: 'krone' };
+}
+const platzZeichen = typ => ({ wald: '🌲', hang: '⛰️', fluss: '🌊', frei: '🏠' })[typ] || '';
+let zielStand = '';
+function zielZeichnen() {
+  const el = $('ziel'), d = ui.ort === 'haupt' && ui.reiter === 'karte' && !ui.setzen && !ui.auswahl ? zielDaten() : null;
+  document.body.classList.toggle('mitZiel', !!d);
+  if (!d) { el.hidden = true; return; }
+  const h = `<div class="zt"><small>${d.klein}</small>${d.text}</div><button data-z="${d.a}">${d.knopf}</button>`;
+  el.hidden = false; el.classList.toggle('voll', !!d.voll);
+  if (h !== zielStand) { el.innerHTML = h; zielStand = h; }
+}
+$('ziel').addEventListener('click', e => {
+  const k = e.target.closest('[data-z]'); if (!k) return;
+  if (k.dataset.z === 'krone') return oeffnen('krone');
+  const z = D.EINSTIEG[s.einstieg.schritt]; if (!z) return;
+  if (z.platz) { const pl = S.platz(z.platz); tippen(z.platz); if (pl) zentrieren(pl.x, pl.y - 25); return; }
+  const b = z.b, freie = D.PLAETZE.filter(p => p.typ === D.GEBAEUDE[b].platz && S.platzOffen(s, p) && !s.plaetze[p.id]);
+  if (!freie.length) return toast('Gerade ist kein passender Platz frei: ' + D.PLATZNAME[D.GEBAEUDE[b].platz]);
+  if (!S.bezahlbar(s, S.kosten(b, 1))) toast(S.zuWenig(s, S.kosten(b, 1)));
+  ui.reiter = 'karte'; ui.setzen = b; hinweis(); allesNeu();
+  const r = S.platz('rathaus'), n = freie.slice().sort((p, q) => Math.hypot(p.x - r.x, p.y - r.y) - Math.hypot(q.x - r.x, q.y - r.y))[0]; zentrieren(n.x, n.y);
+});
 function hinweis() {
   const el = $('hinweis');
   if (!ui.setzen) { el.hidden = true; return; }
@@ -566,8 +596,8 @@ function kroneHtml() {
 }
 function berichtZeile(b) {
   const raub = Object.entries(b.raub || {}).map(([w, n]) => `${zahl(n)} ${esc(warenName(w))}`).join(', ');
-  const schaden = b.schaden && s.plaetze[b.schaden] ? D.GEBAEUDE[s.plaetze[b.schaden].b].name : null;
-  return `<div class="item bericht${b.sieg ? '' : ' verloren'}"><span>${ico(b.sieg ? 'schild' : 'angriff')}<b>${esc(b.name)} ${b.sieg ? 'abgewehrt' : 'nicht abgewehrt'}</b><small>Angriff ${zahl(b.staerke)} gegen Verteidigung ${zahl(b.verteidigung)} · vor ${dauer(s.uhr - b.uhr)}${raub ? '<br>Geraubt: ' + raub : ''}${schaden ? '<br>Beschädigt: ' + esc(schaden) : ''}</small></span></div>`;
+  const schaden = b.schaden && Object.prototype.hasOwnProperty.call(s.plaetze, b.schaden) ? D.GEBAEUDE[s.plaetze[b.schaden].b].name : null;
+  return `<div class="item bericht${b.sieg ? '' : ' verloren'}"><span>${ico(b.sieg ? 'schild' : 'angriff')}<b>${esc(b.name)} ${b.sieg ? 'abgewehrt' : 'nicht abgewehrt'}</b><small>Angriff ${zahl(b.staerke)} gegen Verteidigung ${zahl(b.verteidigung)} · vor ${dauer(s.uhr - b.uhr)}${raub ? '<br>Geraubt' + (b.anteil ? ` (${Math.round(b.anteil * 100)} %)` : '') + ': ' + raub : ''}${schaden ? '<br>Beschädigt: ' + esc(schaden) : ''}</small></span></div>`;
 }
 function verteidigungHtml() {
   const v = S.verteidigungTeile(s), ges = S.verteidigung(s), u = s.ueberfall;
@@ -846,7 +876,7 @@ function blattZeichnenInnen() {
   }
 }
 // Die Karte (tausende SVG-Teile) nur neu zeichnen, wenn sich an ihr etwas geändert hat
-function allesNeu(karteImmer) { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZeichnen(); if (karteImmer || kartenSignatur() !== kartenStand) karteZeichnen(); ansichtSetzen(); }
+function allesNeu(karteImmer) { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZeichnen(); zielZeichnen(); if (karteImmer || kartenSignatur() !== kartenStand) karteZeichnen(); ansichtSetzen(); }
 
 // ---------- Reich: Reichskarte und Außenposten ----------
 const imPosten = () => ui.ort !== 'haupt' && ui.ort !== 'reich';
@@ -1361,8 +1391,9 @@ function schleifeInnen() {
   // Lange Pause ohne Wechsel in den Hintergrund (Takt gedrosselt): Zeit wie offline nachholen
   if (roh > 5) { const z = S.aufholen(s, jetzt); willkommen(z); allesNeu(); return; }
   const dt = Math.max(0, roh) * TEMPO;
-  const vorher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau]));
+  const vorher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau])), schrittVor = s.einstieg.schritt;
   S.vorspulen(s, dt, 5); s.t = jetzt;
+  if (s.einstieg.schritt > schrittVor) { const z = D.EINSTIEG[s.einstieg.schritt - 1]; toast(`Ziel erfüllt: +${zahl(z.gold)} Gold`); zielZeichnen(); }
   const nachher = JSON.stringify(Object.values(s.plaetze).map(p => [p.lvl, !!p.bau]));
   if (vorher !== nachher) { allesNeu(); if (ui.reiter === 'info') blattZeichnen(); }
   else if (imPosten() && takt % 4 === 0 && kartenSignatur() !== kartenStand) karteZeichnen();
@@ -1383,6 +1414,7 @@ function schleifeInnen() {
     else if (takt % 4 === 0 && $('dialog').hidden && !ui.kampf) jahreszeitMelden();
   }
   if (takt % 2 === 0 && !zeigerUnten) hudZeichnen();
+  if (takt % 4 === 1 && !zeigerUnten) zielZeichnen();
   if (takt % 4 === 2 && $('dialog').hidden) gruendungPruefen();
   if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte' && !zeigerUnten) blattZeichnen(); }
   if (takt % 40 === 0) lokalSpeichern();

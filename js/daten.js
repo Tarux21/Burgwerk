@@ -24,7 +24,8 @@ const CFG = {
   wache: { mitWaffen: 4, ohneWaffen: 1.5, waffen: 0.02 },
   buergerwehr: 10,                  // Grundverteidigung durch die Bürger
   // Überfälle ab Stadt: erster nach "erster" Sekunden, dann alle "abstand" (min, max) Sekunden, "vorwarnung" Countdown
-  ueberfall: { erster: 7200, abstand: [28800, 57600], vorwarnung: 900, offlineMax: 1, raubAnteil: 0.6, raubMax: 0.5, goldAnteil: 0.3, schadenUnter: 0.5, reparatur: 0.25,
+  ueberfall: { erster: 7200, abstand: [28800, 57600], vorwarnung: 900, offlineMax: 1, // Jeder Überfall raubt Gold und Waren: höchstens raubMax (ohne Verteidigung), mit wachsender Verteidigung weniger, nie unter raubMin
+    raubMax: 0.3, raubMin: 0.02, raubKurve: 1.5, schadenUnter: 0.5, reparatur: 0.25,
     arten: [
       { id: 'woelfe', name: 'Wölfe', faktor: 0.08, nur: ['fleisch'] },
       { id: 'raubritter', name: 'Raubritter', faktor: 0.2, ab: 2 },
@@ -563,6 +564,16 @@ const PRIVILEGIEN = {
   wappenrecht: { name: 'Wappenrecht', text: 'Zufriedenheit +3 % je Stufe', art: 'zufrieden', wert: 0.03 }
 };
 
-const DATEN = { PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE };
+// Erste Schritte für neue Spieler (Ziel-Leiste über der unteren Leiste). b/anzahl: so viele Gebäude dieser Art
+// gebaut oder im Bau; platz/stufe: dieser Platz auf mindestens dieser Stufe. Danach zeigt die Leiste den Auftrag.
+const EINSTIEG = [
+  { text: 'Baue einen <b>Holzfäller</b> auf einem Platz am Wald', b: 'holzfaeller', anzahl: 1, gold: 20 },
+  { text: 'Baue eine <b>Jägerhütte</b> auf einem Platz am Wald', b: 'jaeger', anzahl: 1, gold: 20 },
+  { text: 'Baue eine zweite <b>Holzhütte</b> auf einem freien Platz', b: 'huette', anzahl: 2, gold: 30 },
+  { text: 'Baue einen <b>Steinbruch</b> auf einem Platz am Hang', b: 'steinbruch', anzahl: 1, gold: 30 },
+  { text: 'Baue einen <b>Brunnen</b> auf einem freien Platz', b: 'brunnen', anzahl: 1, gold: 40 },
+  { text: 'Baue das <b>Lagerhaus</b> auf Stufe 2 aus', platz: 'lager', stufe: 2, gold: 50 }
+];
+const DATEN = { EINSTIEG, PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, WUNSCHNAME, GEBAEUDE, KETTEN, GESPERRT, PLAETZE, PLATZNAME, GEBIETE, LICHTUNG, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE };
 if (typeof module !== 'undefined') module.exports = DATEN; else root.DATEN = DATEN;
 })(this);

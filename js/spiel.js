@@ -1,13 +1,13 @@
 // Burgwerk – Spiellogik ohne Anzeige. Läuft im Browser und in Node (Tests, Balance).
 (function (root) {
 const D = typeof module !== 'undefined' ? require('./daten.js') : root.DATEN;
-const { PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE } = D;
+const { EINSTIEG, PRIVILEGIEN, CFG, WAREN, PREISE, RAENGE, GEBAEUDE, PLAETZE, GEBIETE, KETTEN, AUFTRAEGE, POSTEN, POSTEN_AUFTRAEGE } = D;
 
 function neu(jetzt) {
   const s = { v: CFG.version, t: jetzt, gold: CFG.start.gold, waren: {}, plaetze: {}, zufrieden: 0.5, rang: 0,
     gebiete: {}, unmut: 0, gesamt: { gold: 0, markt: 0, kosten: 0, geliefert: 0 }, auftragFertig: false, zuletzt: null, markt: {}, kontor: {},
     uhr: 0, zufall: 12345, ueberfall: { naechster: CFG.ueberfall.erster, zahl: 0, kommt: null, berichte: [], ungelesen: 0 },
-    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 }, privilegien: {}, kasseFehlt: 0, dynastie: null, chronik: null };
+    kalender: 0, gemeldet: { vor: -1, beginn: -1 }, ereignis: neuesEreignis(), reich: { posten: {}, karrenGekauft: 0 }, privilegien: {}, kasseFehlt: 0, dynastie: null, chronik: null, einstieg: { schritt: 0 } };
   s.chronik = chronikNeu(s, 'rang');
   for (const id in PRIVILEGIEN) s.privilegien[id] = 0;
   for (const w in WAREN) { s.waren[w] = CFG.start.waren[w] || 0; s.gesamt[w] = 0; }
@@ -38,6 +38,8 @@ function pruefen(s, jetzt) {
   if (!s || typeof s !== 'object' || !s.plaetze) return n;
   const ohneChronik = !s.chronik || typeof s.chronik !== 'object';
   for (const k of Object.keys(s)) if (!eigen(n, k) && !ERLAUBT.has(k)) delete s[k]; // Unbekanntes weg (auch __proto__-Schlüssel)
+  // Ältere Spielstände kennen die ersten Schritte nicht: wer schon weiter ist, hat sie hinter sich
+  if (s.einstieg === undefined && s.plaetze && typeof s.plaetze === 'object' && (s.rang > 0 || Object.keys(s.plaetze).length > 4)) s.einstieg = { schritt: EINSTIEG.length };
   for (const k in n) if (s[k] === undefined) s[k] = n[k];
   for (const k in n) if (n[k] && typeof n[k] === 'object' && (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]) !== Array.isArray(n[k]))) s[k] = n[k];
   // Alte Spielstände: Die Chronik beginnt jetzt (ohne Vergangenheit)
@@ -66,6 +68,7 @@ function pruefen(s, jetzt) {
   if (typeof s.zufall !== 'number') s.zufall = 12345;
   if (typeof s.kalender !== 'number') s.kalender = 0;
   if (!s.gemeldet || typeof s.gemeldet !== 'object') s.gemeldet = { vor: -1, beginn: -1 };
+  { const n = Number(s.einstieg.schritt); s.einstieg = { schritt: Number.isFinite(n) ? Math.max(0, Math.min(EINSTIEG.length, Math.floor(n))) : 0 }; }
   if (!s.ereignis || typeof s.ereignis !== 'object') s.ereignis = neuesEreignis();
   { const e = neuesEreignis(); for (const k in e) if (s.ereignis[k] === undefined) s.ereignis[k] = e[k]; if (!Array.isArray(s.ereignis.effekte)) s.ereignis.effekte = []; }
   if (!s.reich || typeof s.reich !== 'object') s.reich = { posten: {}, karrenGekauft: 0 };
@@ -85,7 +88,7 @@ function pruefen(s, jetzt) {
   const zl = (x, d = 0) => Number.isFinite(x) ? x : d, tx = x => typeof x === 'string' ? x.slice(0, 60) : '';
   s.ueberfall.berichte = s.ueberfall.berichte.filter(b => b && typeof b === 'object').slice(0, 10).map(b => {
     const raub = {}; if (b.raub && typeof b.raub === 'object') for (const w in b.raub) if ((WAREN[w] || w === 'gold') && Number.isFinite(b.raub[w])) raub[w] = b.raub[w];
-    return { uhr: zl(b.uhr), art: tx(b.art), name: tx(b.name), staerke: Math.round(zl(b.staerke)), verteidigung: Math.round(zl(b.verteidigung)), sieg: !!b.sieg, raub, schaden: typeof b.schaden === 'string' && PLATZ_IDS.has(b.schaden) ? b.schaden : null };
+    return { uhr: zl(b.uhr), art: tx(b.art), name: tx(b.name), staerke: Math.round(zl(b.staerke)), verteidigung: Math.round(zl(b.verteidigung)), sieg: !!b.sieg, raub, anteil: Number.isFinite(b.anteil) ? Math.max(0, Math.min(1, b.anteil)) : 0, schaden: typeof b.schaden === 'string' && PLATZ_IDS.has(b.schaden) ? b.schaden : null };
   });
   if (s.ueberfall.kommt && (typeof s.ueberfall.kommt !== 'object' || !Number.isFinite(s.ueberfall.kommt.rest))) s.ueberfall.kommt = null;
   if (s.ueberfall.kommt) { const k = s.ueberfall.kommt; k.name = tx(k.name); k.art = tx(k.art); k.staerke = Math.round(zl(k.staerke, 15)); }
@@ -382,6 +385,7 @@ function schritt(s, dt) {
   if (s.rang >= 3) ueberfallSchritt(s, dt, ew);
   s.zuletzt = { prod, proBetrieb, zustand, verbraucht, erfuellung, versorgtHaus, hausFehlt, gold: gold / m, kosten: kk.summe / 60, marktGold: marktGold / m, marktVerkauf, kontorGold: kontorGold / m, kontorKauf };
   if (!s.auftragFertig && auftrag(s).length && auftrag(s).every(z => z.ok)) s.auftragFertig = true;
+  if (s.einstieg.schritt < EINSTIEG.length) einstiegPruefen(s);
 }
 
 // Überfälle: Ankündigung mit Countdown, dann Vergleich und Bericht
@@ -403,12 +407,12 @@ function ueberfallSchritt(s, dt, ew) {
   if (s._offline != null) s._offline++; // höchstens ein Überfall pro Abwesenheit
   const k = u.kommt, a = C.arten.find(x => x.id === k.art) || C.arten[0], v = verteidigung(s);
   const b = { uhr: s.uhr, art: k.art, name: k.name, staerke: k.staerke, verteidigung: v, sieg: v >= k.staerke, raub: {}, schaden: null };
-  if (!b.sieg) {
-    const anteil = Math.min(C.raubMax, (k.staerke - v) / k.staerke * C.raubAnteil);
+  const anteil = raubAnteil(k.staerke, v); b.anteil = anteil;
+  {
     const ziele = a.nur || Object.keys(WAREN).filter(w => (WAREN[w].ab || 0) <= s.rang).sort((x, y) => s.waren[y] - s.waren[x]).slice(0, 3);
     for (const w of ziele) { const x = Math.floor(s.waren[w] * anteil); if (x > 0) { s.waren[w] -= x; b.raub[w] = x; } }
-    if (!a.nur) { const g = Math.floor(s.gold * anteil * C.goldAnteil); if (g > 0) { s.gold -= g; b.raub.gold = g; } }
-    if (v < k.staerke * C.schadenUnter) {
+    if (!a.nur) { const g = Math.floor(s.gold * anteil); if (g > 0) { s.gold -= g; b.raub.gold = g; } }
+    if (!b.sieg && v < k.staerke * C.schadenUnter) {
       const ids = Object.keys(s.plaetze).filter(id => { const p = s.plaetze[id]; return GEBAEUDE[p.b].ware && p.lvl > 0 && !p.bau && !p.kaputt; }).sort();
       if (ids.length) { const id = ids[Math.floor(zufall(s) * ids.length)]; s.plaetze[id].kaputt = true; b.schaden = id; }
     }
@@ -418,6 +422,22 @@ function ueberfallSchritt(s, dt, ew) {
   u.naechster = C.abstand[0] + zufall(s) * (C.abstand[1] - C.abstand[0]);
   if (b.sieg) s.gesamt.abgewehrt = (s.gesamt.abgewehrt || 0) + 1;
   if (s.chronik) { s.chronik.rekorde.angriffe++; if (b.sieg) s.chronik.rekorde.abgewehrt++; }
+}
+// Erste Schritte: ist das aktuelle Ziel erfüllt? Dann Gold gutschreiben und zum nächsten
+function einstiegOk(s, i) {
+  const z = EINSTIEG[i]; if (!z) return false;
+  if (z.platz) { const p = s.plaetze[z.platz]; return !!p && (p.lvl >= z.stufe || !!(p.bau && p.bau.ziel >= z.stufe)); }
+  return Object.values(s.plaetze).filter(p => p.b === z.b && (p.lvl > 0 || p.bau)).length >= z.anzahl;
+}
+function einstiegPruefen(s) {
+  const e = s.einstieg; let erfuellt = null;
+  while (e.schritt < EINSTIEG.length && einstiegOk(s, e.schritt)) { const z = EINSTIEG[e.schritt]; s.gold += z.gold; erfuellt = z; e.schritt++; }
+  return erfuellt;
+}
+// Anteil der Vorräte, den ein Überfall raubt: sinkt mit der Verteidigung, nie unter raubMin
+function raubAnteil(staerke, v) {
+  const C = CFG.ueberfall, k = Math.max(1, staerke), q = k / (k + Math.max(0, v));
+  return Math.max(C.raubMin, C.raubMax * Math.pow(q, C.raubKurve));
 }
 function reparaturKosten(s, id) { const p = s.plaetze[id]; if (!p) return {}; const k = kosten(p.b, p.lvl), r = {}; for (const w in k) r[w] = Math.ceil(k[w] * CFG.ueberfall.reparatur); return r; }
 function reparieren(s, id) {
@@ -934,7 +954,7 @@ function aufholen(s, jetzt) {
   return { weg, zeit, gekappt: weg > max, plus };
 }
 
-const SPIEL = { abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
+const SPIEL = { einstiegOk, einstiegPruefen, raubAnteil, abrissErstattung, kannAbreissen, abreissen, neu, pruefen, schritt, vorspulen, aufholen, raten, verteilen, einwohner, wohnplaetze, wegzug, streik, dienst, lagerPlatz, steuer,
   kosten, bauzeit, bezahlbar, zuWenig, kannBauen, bauen, kannAusbauen, ausbauen, pause, auftrag, platz, platzOffen, rang, hauser, hausEinwohner, istFachwerk, istBuergerhaus, istSteinhaus, istPatrizierhaus, marktSetzen, kontorSetzen, burgStufe, burgBonus, maxStufe, hausZiel,
   wachen, verteidigung, verteidigungTeile, reparaturKosten, reparieren,
   jahreszeit, felderFaktor, heizen, effekte, effektSumme, effektFaktor, sitzungStart, ereignisTick, haendlerKommt, haendlerHandeln, unglueck, schutz, festKosten, kannFest, fest,

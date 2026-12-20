@@ -168,6 +168,11 @@ o.ueberfall.naechster = 1; o.ueberfall.zahl = 3; S.vorspulen(o, 5); o.ueberfall.
 o.waren.holz = 1000; o.gold = 1000; S.vorspulen(o, 901);
 const b = o.ueberfall.berichte[0];
 ok(!b.sieg && b.raub.holz > 0 && b.raub.gold > 0 && b.schaden === 'w1' && o.plaetze.w1.kaputt, 'starker Angriff: Raub und Schaden: ' + JSON.stringify(b.raub));
+{ // Verlust sinkt mit der Verteidigung, nie unter 2 %, höchstens 30 %
+  const R = S.raubAnteil; ok(Math.abs(R(100, 0) - 0.3) < 1e-9 && R(100, 100) < R(100, 50) && R(100, 400) < R(100, 100) && R(100, 1e6) === 0.02 && R(100, 100) > 0.09 && R(100, 100) < 0.12, 'Raubkurve: ' + [R(100, 0), R(100, 100), R(100, 400)].map(x => x.toFixed(3)));
+  ok(Math.abs(b.anteil - R(100, b.verteidigung)) < 1e-9 && b.raub.gold >= Math.floor(1000 * b.anteil), 'Raub nach Kurve, Gold mit vollem Anteil');
+  const w = o.ueberfall.berichte[1]; ok(w.sieg && w.anteil >= 0.02 && w.raub.gold === undefined, 'auch abgewehrte Angriffe rauben etwas (Wölfe nur Fleisch)');
+}
 S.vorspulen(o, 10); ok(o.zuletzt.zustand.w1 === 'kaputt' && !o.zuletzt.proBetrieb.w1, 'beschädigter Betrieb steht still');
 o.gold = 1e5; o.waren.bretter = 1e4; o.waren.stein = 1e4; o.waren.holz = 1e4;
 ok(S.reparieren(o, 'w1') === null && !o.plaetze.w1.kaputt, 'Reparieren');
@@ -461,6 +466,18 @@ ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
   ok(abst === 0 && nan === 0, `Beschädigte Stände: ${abst} Abstürze, ${nan} mit NaN`);
   const k = JSON.parse(JSON.stringify(basis)); k.plaetze.rathaus.lvl = Infinity; k.kalender = -1e9; k.gold = '100';
   const kp = S.pruefen(k, 0); ok(kp.plaetze.rathaus.lvl === 1 && kp.kalender === 0 && Number.isFinite(kp.gold), 'Stufe, Kalender und Gold abgesichert');
+}
+// Erste Schritte (Ziel-Leiste): Belohnung je Ziel, alte Stände überspringen sie
+{
+  const e = S.neu(0); ok(e.einstieg.schritt === 0, 'neues Spiel beginnt mit Ziel 1');
+  const g0 = e.gold; ok(!S.bauen(e, 'w1', 'holzfaeller'), 'Holzfäller bauen'); const g1 = e.gold; S.vorspulen(e, 1);
+  ok(e.einstieg.schritt === 1 && Math.round(e.gold - g1) >= 20, 'Ziel 1 erfüllt, +20 Gold');
+  const alt = JSON.parse(JSON.stringify(e)); alt.rang = 2; delete alt.einstieg; ok(S.pruefen(alt, 0).einstieg.schritt === D.EINSTIEG.length, 'älterer Stand ohne erste Schritte');
+  const neuAlt = S.neu(0); delete neuAlt.einstieg; ok(S.pruefen(neuAlt, 0).einstieg.schritt === 0, 'frischer Stand ohne Feld beginnt bei Ziel 1');
+  const kaputt = S.neu(0); kaputt.einstieg = { schritt: 'x' }; ok(S.pruefen(kaputt, 0).einstieg.schritt === 0, 'kaputter Schritt repariert');
+  const ganz = S.neu(0); ganz.gold = 1e6; ganz.waren.holz = 1e5; ganz.waren.stein = 1e5;
+  for (const [id, b] of [['w1', 'holzfaeller'], ['w2', 'jaeger'], ['f1', 'huette'], ['h1', 'steinbruch'], ['f3', 'brunnen']]) S.bauen(ganz, id, b);
+  ganz.plaetze.lager.lvl = 2; S.vorspulen(ganz, 1); ok(ganz.einstieg.schritt === D.EINSTIEG.length, 'alle ersten Schritte auf einmal: ' + ganz.einstieg.schritt);
 }
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

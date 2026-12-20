@@ -249,6 +249,12 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Ohne Claude-Konto** liegen die Seiten im Speicher des Handys; sobald das Konto erreichbar ist, werden sie dort abgelegt.
 - **Als Text:** „Spielstand kopieren“ legt einen gepackten Text (etwa 5.000 Zeichen, beginnt mit BURGWERK1:) in die Zwischenablage. Geht das nicht, erscheint der Text zum Markieren. „Spielstand einfügen“ prüft den Text und zeigt vor dem Laden, was drin steckt.
 
+## Entscheidungen nach der Prüfung (Dezember)
+
+- **Erste Schritte (Ziel-Leiste):** Eine Leiste über der unteren Leiste zeigt das nächste Ziel mit Belohnung und einem Knopf „Zeigen“. Sechs Ziele: Holzfäller (20 Gold), Jägerhütte (20), zweite Holzhütte (30), Steinbruch (30), Brunnen (40), Lagerhaus auf Stufe 2 (50). Danach zeigt die Leiste das nächste offene Ziel des Auftrags. Freie Bauplätze zeigen ihre Art (Baum, Fels, Welle, Haus).
+- **Überfälle:** Jeder Überfall raubt Gold und Waren, auch ein abgewehrter. Ohne Verteidigung 30 %, mit wachsender Verteidigung weniger (Anteil = 30 % × (Angriff / (Angriff + Verteidigung))^1,5), nie unter 2 %. Schaden an Gebäuden nur, wenn die Verteidigung unter der halben Angriffsstärke liegt.
+- **Hafen mit Fernhandel:** Küstengebiet ab Rang Stadt, Schiffe bringen exotische Waren, die man nur so bekommt. Varianten zum Aussehen folgen.
+
 ## Bauphasen
 
 Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt wird erst nach deiner Wahl.
@@ -262,6 +268,8 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 5b. **Gold und Großbauten:** Stadtkasse, Privilegien, Sofort fertig, Königsviertel mit drei Großbauten. *Erledigt.*
 6. **Endspiel:** Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat. *Erledigt.*
 7. **Spielstandbuch:** Sicherungen im Claude-Konto, Kopieren und Einfügen. *Erledigt.*
+8. **Einstieg und Überfälle:** Ziel-Leiste mit ersten Schritten, Raub nach Verteidigung. *Erledigt.*
+9. **Hafen mit Fernhandel:** exotische Waren per Schiff. *Varianten folgen.*
 
 ## Noch offen, wird später entschieden
 
