@@ -124,7 +124,7 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 ## Endspiel (ohne Prestige-Neustart)
 
 - **Tochterstädte**, wie oben beschrieben: Das Reich wächst weiter.
-- **Großbauten:** Kathedrale, Königspalast, Turnierplatz, Hafen und Bibliothek. Sie verbrauchen in vielen Bauabschnitten riesige Warenmengen und bringen dafür dauerhafte Boni.
+- **Großbauten:** Kathedrale, Turnierplatz und Königspalast im Königsviertel (siehe unten). Später vielleicht Hafen und Bibliothek.
 - **Endlose Dynastie:** Nach dem Königstitel kommen endlose Aufträge der Krone mit steigender Schwierigkeit und Belohnung. Dazu gibt es eine Chronik deiner Herrschaft mit Jahren, Rekorden und Erfolgen.
 
 ## Technik
@@ -207,8 +207,21 @@ Die genauen Regeln stehen unten unter „Entscheidungen für die Ereignisse“.
 - **Karren:** werden im Kontor gekauft, beliebig viele, jeder weitere teurer. Ein Karren fasst 100 Waren; Durchsatz je nach Fahrzeit (10, 15 oder 20 Minuten).
 - **Jahreszeiten** gelten überall; Überfälle und Unglücke nur in der Hauptstadt.
 - **Fisch:** neuer Wunsch der Häuser ab König. Mit Fisch wachsen Patrizierhäuser zum **Adelshof**.
-- **Ziel von Jahr 2:** der Kaisertitel (Rang Kaiserstadt). Auftrag: drei Außenposten auf Stufe 5, 4 Adelshöfe, 500 Einwohner, 85 % Zufriedenheit, 1 Million Waren aus dem Reich. Großbauten kommen später.
+- **Ziel von Jahr 2:** der Kaisertitel (Rang Kaiserstadt). Auftrag: drei Außenposten auf Stufe 5, 4 Adelshöfe, 500 Einwohner, 85 % Zufriedenheit, 1 Million Waren aus dem Reich.
 - **Dauer laut Balance-Bot:** 2 Besuche am Tag: König nach 30,5 Tagen, Fischerdorf Stufe 5 nach 46, Weinort nach 50, Bergstadt nach 55, Kaiser nach 56,5 Tagen. Alle 6 Stunden: König 28,1, Kaiser 56,2 Tage. Alle 2 Stunden: König 13,4, Kaiser 36 Tage. Der Bot kauft Karren, sobald das Lager im Außenposten voll wird, und verkauft Überschüsse am Markt.
+
+## Entscheidungen für Gold und Großbauten
+
+- **Ziel:** kein riesiger Goldberg im späten Spiel. Gold fließt laufend ab (Stadtkasse) und es gibt große Ausgaben (Großbauten, Privilegien, Sofort fertig).
+- **Stadtkasse (ab Stadt):** Sold der Stadtwache (20 Gold je Verteidigungspunkt aus Mauer, Burg und Wache und Stunde), Vögte der Außenposten (100 je Stufe und Stunde), Ochsenkarren (50 je Karren und Stunde). Kein Gebäude-Unterhalt, kein Tribut. Etwa ein Drittel der Steuern.
+- **Kasse leer:** sanfte Strafe, kein Minus. Verteidigung bis −50 % und Zufriedenheit bis −10 %, langsam ansteigend und wieder abklingend. Warnfeld oben im Bild.
+- **Anzeige:** Die Stadtkasse steht im Rathaus (Einnahmen, Ausgaben, Ergebnis je Stunde); Tippen auf das Gold öffnet sie.
+- **Privilegien (ab Stadt):** Urkunden mit 3 Siegeln, je 250.000 / 750.000 / 2 Mio. Gold. Stapelrecht (Lager +10 %), Marktrecht (Marktpreise +10 %), Baurecht (Bauzeit −10 %), Wappenrecht (Zufriedenheit +3 %), Zollrecht (ab König, Karren fassen +20).
+- **Sofort fertig:** Knopf in jeder Baustelle (auch in Außenposten), kostet doppelt so viel Gold wie in der Restzeit an Steuern hereinkäme, mindestens 1.000.
+- **Großbauten (ab König):** Kathedrale (Zufriedenheit bis +5 %, schützt vor Seuchen), Turnierplatz (Verteidigung bis +15 %), Königspalast (Steuern bis +10 %). Je 5 Abschnitte, 400.000 bis 1 Mio. Gold plus Waren, 8 bis 24 Stunden je Abschnitt. Stil Stein und Schiefer.
+- **Königsviertel:** im Norden hinter der Stadtmauer drei Großbau-Plätze. Freischalten wie Gebiete: 300.000 / 800.000 / 1,5 Mio. Gold plus Baustoffe und 8 / 10 / 12 Stunden.
+- **Kaisertitel:** braucht zusätzlich einen fertigen Großbau (alle 5 Abschnitte).
+- **Bot (2 Besuche am Tag):** Kaiser weiter nach 56,5 Tagen. Gold beim Kaiser etwa 4–6 Mio. statt 21 Mio.; am knappsten um Tag 32 (etwa 0,6 Mio.). Die Kasse kostet als Stadt etwa 14 %, als Residenzstadt etwa 40 %, als König etwa 31 % der Steuern. Alle 6 Stunden: Kaiser nach 56,2 Tagen; alle 2 Stunden: 35,1 Tage.
 
 ## Bauphasen
 
@@ -220,7 +233,8 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 3b. **Residenzstadt (vorgezogen):** Burghügel, Burg als Großbau, Kontor mit Wein und Salz, Badehaus, Patrizierhaus, fremdes Heer, Auftrag zum König.
 4. **Ereignisse:** Jahreszeiten, Wanderhändler, Unglücke, Feste, Feuerwache. *Erledigt.*
 5. **Reich:** Außenposten, Ochsenkarren, Handel, Reichskarte, Fisch und Adelshof, Kaisertitel. *Erledigt.*
-6. **Endspiel:** Großbauten, Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
+5b. **Gold und Großbauten:** Stadtkasse, Privilegien, Sofort fertig, Königsviertel mit drei Großbauten. *Erledigt.*
+6. **Endspiel:** Dynastie und Chronik, Feinabstimmung der Balance auf etwa einen Monat.
 
 ## Noch offen, wird später entschieden
 

@@ -13,7 +13,7 @@ Mittelalterliches Aufbauspiel fürs Handy (Browser, hochkant, Antippen). Plan: `
 ## Prüfen
 
 - `node tools/test.js`: Selbsttest der Logik, muss „Selbsttest OK“ zeigen
-- `node tools/balance.js [Minuten] [-v]`: Bot spielt Weiler und Dorf und misst die Zeit bis zu den Aufträgen der Krone (`-v` zeigt jeden Zug)
+- `node tools/balance.js [Minuten] [-v] [-g] [--rang=N]`: Bot spielt bis zum angegebenen Rang und misst die Zeit bis zu den Aufträgen der Krone (`-v` zeigt jeden Zug, `-g` das Gold-Protokoll)
 
 ## Speichern
 
@@ -34,3 +34,5 @@ Phase 3b „Residenzstadt“: Aufstieg zur Residenzstadt (Herzog); Burghügel mi
 Phase 4 „Ereignisse“: Jahreszeiten (je eine Woche, ab Dorf) mit veränderter Karte, Wirkung auf Felder und Heizholz im Winter, Ankündigung und Titelbild; Wanderhändler mit Tausch und Besonderheiten; Unglücke (Feuer, Missernte, Seuche) mit Schutz durch Feuerwache, Brunnen und Heiler; Feste im Rathaus; Ereignisse nur beim Spielen; Überfälle höchstens einer pro Abwesenheit; die Stadt arbeitet bis zu 12 Stunden ohne dich weiter.
 
 Phase 5 „Reich“: Als König öffnet der Reich-Reiter eine Pergamentkarte. Dort gründest du nacheinander Fischerdorf, Weinort und Bergstadt; jeder Außenposten hat eine eigene kleine Karte mit Vogtei, Katen, Brunnen und Betrieben (Fischer, Winzer, Salzsieder, Erzmine) und wächst über kleine Aufträge in 5 Stufen. Ochsenkarren (im Kontor zu kaufen) bringen Fisch, Wein, Salz und Erz in die Hauptstadt und Brot und Werkzeug zurück; pro Ware einstellbar. Fisch wird ein neuer Wunsch, Patrizierhäuser wachsen damit zum Adelshof. Letzter Auftrag: Aufstieg zum Kaiser.
+
+Gold und Großbauten: Ab Stadt zahlt die Stadtkasse im Rathaus Sold für die Wache, Vögte und Karren (Tippen aufs Gold öffnet sie); ist sie leer, sinken Verteidigung und Zufriedenheit. Privilegien der Krone als Urkunden mit drei Siegeln. Jede Baustelle hat einen Knopf „Sofort fertig“. Als König räumst du im Königsviertel im Norden Plätze für Kathedrale, Turnierplatz und Königspalast (je 5 Abschnitte); ein fertiger Großbau ist Pflicht für den Kaisertitel.
