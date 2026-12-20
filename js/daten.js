@@ -469,9 +469,9 @@ const GEBIETE = {
   huegel: { name: 'Burghügel', ab: 4, kosten: { gold: 12000, bretter: 1500, stein: 1500, werkzeug: 150 }, zeit: 21600, text: 'Den Hügel freimachen: Platz für die Burg und 3 freie Bauplätze am Fuß',
     form: { x: 912, y: 370, rx: 225, ry: 220 } },
   // Großbau-Plätze ab König. Kosten und Dauer hängen davon ab, wie viele schon geräumt sind (CFG.grossPlatz).
-  koenig1: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: -188, y: -414, rx: 140, ry: 108 } },
-  koenig2: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: 165, y: -454, rx: 140, ry: 108 } },
-  koenig3: { name: 'Großbau-Platz', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: 543, y: -414, rx: 140, ry: 108 } }
+  koenig1: { name: 'Großbau-Platz West', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: -188, y: -414, rx: 140, ry: 108 } },
+  koenig2: { name: 'Großbau-Platz Mitte', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: 165, y: -454, rx: 140, ry: 108 } },
+  koenig3: { name: 'Großbau-Platz Ost', ab: 5, gross: true, kosten: {}, zeit: 0, text: 'Ein Platz im Königsviertel für einen Großbau: Kathedrale, Turnierplatz oder Königspalast. Jeder weitere Platz kostet mehr.', form: { x: 543, y: -414, rx: 140, ry: 108 } }
 };
 const LICHTUNG = { x: 300, y: 465, rx: 280, ry: 305 };
 

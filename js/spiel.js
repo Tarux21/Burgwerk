@@ -59,7 +59,9 @@ function pruefen(s, jetzt) {
   for (const id in PRIVILEGIEN) if (typeof s.privilegien[id] !== 'number') s.privilegien[id] = 0;
   if (typeof s.kasseFehlt !== 'number') s.kasseFehlt = 0;
   delete s._offline;
-  for (const id in s.plaetze) if (!GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
+  for (const id in s.plaetze) if (!s.plaetze[id] || typeof s.plaetze[id] !== 'object' || !GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
+  if (!s.gebiete || typeof s.gebiete !== 'object') s.gebiete = {};
+  for (const id in s.gebiete) if (!s.gebiete[id] || typeof s.gebiete[id] !== 'object' || !GEBIETE[id]) delete s.gebiete[id];
   s.v = CFG.version;
   return s;
 }
@@ -176,7 +178,7 @@ function verteilen(s) {
   const out = {};
   for (const id of betriebe) {
     const p = s.plaetze[id], bedarf = stufe(GEBAEUDE[p.b].arbeiter, p.lvl);
-    const hat = p.pause ? 0 : Math.min(bedarf, frei);
+    const hat = p.pause || p.kaputt ? 0 : Math.min(bedarf, frei);
     frei -= hat; out[id] = { hat, bedarf };
   }
   return { arbeit: out, frei };
@@ -366,6 +368,7 @@ function ueberfallSchritt(s, dt, ew) {
   }
   u.kommt.rest -= dt;
   if (u.kommt.rest > 0) return;
+  if (s._offline != null) s._offline++; // höchstens ein Überfall pro Abwesenheit
   const k = u.kommt, a = C.arten.find(x => x.id === k.art) || C.arten[0], v = verteidigung(s);
   const b = { uhr: s.uhr, art: k.art, name: k.name, staerke: k.staerke, verteidigung: v, sieg: v >= k.staerke, raub: {}, schaden: null };
   if (!b.sieg) {
@@ -421,12 +424,13 @@ function platzOffen(s, pl) {
 }
 function kannBauen(s, platzId, b) {
   const pl = platz(platzId), g = GEBAEUDE[b];
-  if (!pl || !g || g.fest) return 'Unbekannt';
+  if (!pl || !g || g.fest || g.nur) return 'Unbekannt';
   if (pl.ab && s.rang < pl.ab) return 'Ab Rang ' + RAENGE[pl.ab].name;
   if (!platzOffen(s, pl)) return 'Gebiet noch nicht erschlossen';
   if (g.ab && s.rang < g.ab) return 'Ab Rang ' + RAENGE[g.ab].name;
   if (s.plaetze[platzId]) return 'Platz ist belegt';
   if (g.platz !== pl.typ) return 'Passt nicht auf diesen Platz';
+  if (g.gross && Object.values(s.plaetze).some(p => p.b === b)) return 'Steht schon in deiner Stadt';
   if (!bezahlbar(s, kosten(b, 1))) return zuWenig(s, kosten(b, 1));
   return null;
 }
@@ -459,7 +463,7 @@ function ausbauen(s, platzId) {
 // Abreißen: Platz wird sofort frei, die Hälfte der Baustoffe aller Stufen kommt zurück (kein Gold)
 function abrissErstattung(s, platzId) {
   const p = s.plaetze[platzId], r = {}; if (!p) return r;
-  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l, s); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
+  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
   for (const w in r) { r[w] = Math.floor(r[w] * CFG.abrissErstattung); if (!r[w]) delete r[w]; }
   return r;
 }
@@ -554,7 +558,8 @@ function haendlerHandeln(s, i) {
   if (a.fertig) return 'Schon gehandelt';
   if (a.typ === 'tausch') {
     const k = { [a.will]: a.willMenge }; if (!bezahlbar(s, k)) return zuWenig(s, k);
-    zahlen(s, k); s.waren[a.gib] = Math.min(lagerPlatz(s), s.waren[a.gib] + a.gibMenge);
+    if (s.waren[a.gib] >= lagerPlatz(s)) return 'Lager für ' + WAREN[a.gib].name + ' ist voll';
+    zahlen(s, k); s.waren[a.gib] = Math.max(s.waren[a.gib], Math.min(lagerPlatz(s), s.waren[a.gib] + a.gibMenge));
   } else {
     const k = { gold: a.gold }; if (!bezahlbar(s, k)) return zuWenig(s, k);
     zahlen(s, k); const b = CFG.haendler.besonderes.find(x => x.id === a.id);
@@ -683,6 +688,7 @@ function postenBauen(s, id, pid, b) {
 function postenMaxStufe(o, b) { return GEBAEUDE[b].ware ? Math.min(maxStufe(b), o.stufe) : maxStufe(b); }
 function kannPostenAusbauen(s, id, pid) {
   const o = posten(s, id), p = o && o.plaetze[pid]; if (!p) return 'Leer';
+  if (o.gruendung) return 'Wird gerade gegründet';
   const g = GEBAEUDE[p.b];
   if (!g.kosten) return 'Kann nicht ausgebaut werden';
   if (p.bau) return 'Wird gerade gebaut';
@@ -701,12 +707,13 @@ function postenAusbauen(s, id, pid) {
 }
 function postenAbrissErstattung(s, id, pid) {
   const p = posten(s, id).plaetze[pid], r = {}; if (!p) return r;
-  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l, s); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
+  for (let l = 1; l <= p.lvl; l++) { const k = kosten(p.b, l); for (const w in k) if (w !== 'gold') r[w] = (r[w] || 0) + k[w]; }
   for (const w in r) { r[w] = Math.floor(r[w] * CFG.abrissErstattung); if (!r[w]) delete r[w]; }
   return r;
 }
 function kannPostenAbreissen(s, id, pid) {
   const o = posten(s, id), p = o && o.plaetze[pid]; if (!p) return 'Leer';
+  if (o.gruendung) return 'Wird gerade gegründet';
   if (GEBAEUDE[p.b].fest) return 'Kann nicht abgerissen werden';
   if (p.bau) return 'Wird gerade gebaut';
   return null;

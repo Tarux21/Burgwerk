@@ -265,11 +265,17 @@ function gebietTippen(id) {
 }
 
 // ---------- Leisten ----------
+// Nur neu zeichnen, wenn sich etwas geändert hat (sonst gehen Tipps verloren)
+function setzeHtml(el, h) { if (el._html === h) return; el._html = h; el.innerHTML = h; }
+let zeigerUnten = false;
+document.addEventListener('pointerdown', () => { zeigerUnten = true; }, true);
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => setTimeout(() => { zeigerUnten = false; }, 60), true);
+const HUD = { set html(h) { setzeHtml($('hud'), h); } }, TEIL = { set html(h) { setzeHtml($('teilInhalt'), h); } };
 function hudZeichnen() {
-  if (ui.ort === 'reich') { $('hud').innerHTML = `<span class="chip zurueck" data-hud="zurueck">‹ ${esc(ortName(ui.stadt || 'haupt'))}</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span><span class="chip">${ico('karren')}${Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0)} Karren</span>`; return; }
+  if (ui.ort === 'reich') { HUD.html = `<span class="chip zurueck" data-hud="zurueck">‹ ${esc(ortName(ui.stadt || 'haupt'))}</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span><span class="chip">${ico('karren')}${Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0)} Karren</span>`; return; }
   if (imPosten()) {
     const o = PO(), cap = S.postenLager(o), w = k => `<span class="chip${o.waren[k] >= cap ? ' voll' : ''}">${ico(k)}${zahl(o.waren[k])}</span>`;
-    $('hud').innerHTML = `<span class="chip zurueck" data-hud="haupt">‹ Hauptstadt</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span>${S.postenAus(ui.ort, o).map(w).join('')}${w('brot')}${w('werkzeug')}<span class="chip">${ico('leute')}${S.postenEinwohner(o)}</span><span class="chip">${ico(o.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(o.zufrieden * 100)} %</span>`;
+    HUD.html = `<span class="chip zurueck" data-hud="haupt">‹ Hauptstadt</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span>${S.postenAus(ui.ort, o).map(w).join('')}${w('brot')}${w('werkzeug')}<span class="chip">${ico('leute')}${S.postenEinwohner(o)}</span><span class="chip">${ico(o.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(o.zufrieden * 100)} %</span>`;
     return;
   }
   const r = S.raten(s), cap = S.lagerPlatz(s);
@@ -288,7 +294,7 @@ function hudZeichnen() {
   const hd = s.ereignis && s.ereignis.haendler; if (hd) warn += `<span class="chip" data-hud="haendler">${ico('haendler')}Händler · ${dauer(hd.bis - s.uhr)}</span>`;
   const leer = s.kasseFehlt > 0.05;
   if (leer) warn = `<span class="chip warn" data-hud="rathaus">Kasse leer · Verteidigung −${Math.round(D.CFG.kasse.strafeVerteidigung * s.kasseFehlt * 100)} %</span>` + warn;
-  $('hud').innerHTML = `<span class="chip${leer ? ' warn' : ''}" data-hud="rathaus">${ico('gold')}${zahl(s.gold)}</span>${w('holz')}${w('stein')}${s.rang >= 1 ? w('bretter') : ''}${w('fleisch')}<span class="chip">${ico('leute')}${r.ew}</span><span class="chip">${ico(s.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(s.zufrieden * 100)} %</span>${warn}`;
+  HUD.html = `<span class="chip${leer ? ' warn' : ''}" data-hud="rathaus">${ico('gold')}${zahl(s.gold)}</span>${w('holz')}${w('stein')}${s.rang >= 1 ? w('bretter') : ''}${w('fleisch')}<span class="chip">${ico('leute')}${r.ew}</span><span class="chip">${ico(s.zufrieden >= .6 ? 'froh' : 'mies')}${Math.round(s.zufrieden * 100)} %</span>${warn}`;
 }
 $('hud').addEventListener('click', e => {
   const c = e.target.closest('[data-hud]'); if (!c) return;
@@ -319,7 +325,7 @@ function jahrDialog() {
 function titelkarte(jz) {
   const n = JZ.namen[(jz.idx + 1) % 4];
   const el = document.createElement('div'); el.id = 'titelkarte';
-  el.innerHTML = `<div class="tk j${jz.idx}"><svg viewBox="0 0 18 18" class="gross">${ICO['j' + jz.idx]}</svg><div class="name">${esc(jz.name)}</div><div class="unter">Jahr ${jz.jahr} · Woche ${jz.woche}</div><p class="text">${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In einer Woche kommt der ${esc(n)}.</p><button class="knopf">Weiter</button></div>`;
+  el.innerHTML = `<div class="tk j${jz.idx}"><svg viewBox="0 0 18 18" class="gross">${ICO['j' + jz.idx]}</svg><div class="name">${esc(jz.name)}</div><div class="unter">Jahr ${jz.jahr} · Woche ${jz.woche}</div><p class="text">${esc(SAISON_TEXT[jz.idx])}</p>${werteHtml(saisonWirkung(jz.idx, S.einwohner(s)))}<p class="text">In ${esc(tage(jz.rest))} kommt der ${esc(n)}.</p><button class="knopf">Weiter</button></div>`;
   el.querySelector('button').onclick = () => el.remove();
   document.body.appendChild(el);
 }
@@ -375,7 +381,7 @@ function festHtml() {
   for (const f of C.arten) {
     const fe = S.kannFest(s, f.id);
     if ((f.ab || 0) > s.rang) { h += `<div class="item fest" style="opacity:.6"><span>${esc(f.name)}<small>${esc(f.text)} · ab ${esc(D.RAENGE[f.ab].name)}</small></span></div>`; continue; }
-    h += `<div class="item fest"><span>${esc(f.name)}<small>${esc(f.text)}</small><span class="kosten">${kostenHtml(S.festKosten(s, f.id))}</span></span><button class="knopf klein" data-fest="${f.id}" ${fe ? 'disabled' : ''}>Feiern</button></div>`;
+    h += `<div class="item fest"><span>${esc(f.name)}<small>${esc(f.text)}</small><span class="kosten">${kostenHtml(S.festKosten(s, f.id))}</span></span><button class="knopf klein" data-fest="${f.id}" ${fe ? 'disabled' : ''}>${fe ? (/Gold|zu wenig|Zu wenig/.test(fe) ? 'Zu wenig' : 'Später') : 'Feiern'}</button></div>`;
   }
   return h;
 }
@@ -459,7 +465,7 @@ $('blattInhalt').addEventListener('click', e => {
   if (!S.bezahlbar(s, S.kosten(b, 1))) return toast('Zu wenig Rohstoffe');
   if (ui.platz) { const f = imPosten() ? S.postenBauen(s, ui.ort, ui.platz, b) : S.bauen(s, ui.platz, b); if (f) return toast(f); toast(D.GEBAEUDE[b].name + ' wird gebaut'); schliessen(); return; }
   const freie = imPosten() ? D.POSTEN[ui.ort].plaetze.filter(p => p.typ === D.GEBAEUDE[b].platz && S.postenPlatzOffen(PO(), p) && !PO().plaetze[p.id]) : D.PLAETZE.filter(p => p.typ === D.GEBAEUDE[b].platz && S.platzOffen(s, p) && !s.plaetze[p.id]);
-  if (!freie.length) return toast('Kein ' + D.PLATZNAME[D.GEBAEUDE[b].platz] + ' frei');
+  if (!freie.length) return toast(D.GEBAEUDE[b].platz === 'gross' ? 'Räume zuerst einen Platz im Königsviertel' : 'Gerade ist kein passender Platz frei: ' + D.PLATZNAME[D.GEBAEUDE[b].platz]);
   ui.reiter = 'karte'; ui.setzen = b; hinweis(); allesNeu();
 });
 function hinweis() {
@@ -523,7 +529,7 @@ function kroneHtml() {
   if (s.dynastie) h += dynastieHtml();
   if (A) {
     h += `<h3>Auftrag der Krone: ${esc(A.name)}</h3>`;
-    for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${x.ziel}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
+    for (const x of z) h += `<div class="ziel"><span>${esc(x.text)}</span><span class="${x.ok ? 'ok' : ''}">${zahl(Math.min(x.wert, x.ziel))} / ${zahl(x.ziel)}${x.ok ? ' ✓' : ''}</span><div class="balken"><i style="width:${Math.min(100, x.wert / x.ziel * 100)}%"></i></div></div>`;
     if (s.auftragFertig) {
       const f = S.kannAufsteigen(s), n = D.RAENGE[s.rang + 1];
       h += f ? `<p class="text ok">Auftrag erfüllt! ${esc(f)}.</p>` : `<button class="knopf" data-a="aufsteigen">Aufsteigen ${zum(n.name)} ${esc(n.name)}</button>`;
@@ -646,7 +652,7 @@ function vorteilText(g, i, zuwachs) {
 function sofortHtml(pid, postenId) {
   const k = S.sofortKosten(s, pid, postenId); if (k == null) return '';
   const f = S.kannSofort(s, pid, postenId);
-  return `<button class="knopf sofort" data-a="sofort" ${f ? 'disabled' : ''}>Sofort fertig · ${ico('gold')}${zahl(k)}</button><p class="text" style="margin-top:2px">Kostet doppelt so viel, wie in der Restzeit an Steuern hereinkäme.</p>`;
+  return `<button class="knopf sofort" data-a="sofort" ${f ? 'disabled' : ''}>Sofort fertig · ${ico('gold')}${zahl(k)}</button><p class="text" style="margin-top:2px">Kostet doppelt so viel, wie in der Restzeit an Steuern hereinkäme, mindestens ${zahl(D.CFG.sofort.min)} Gold.</p>`;
 }
 // Stadtkasse im Rathaus: Einnahmen und laufende Kosten pro Stunde
 function kasseHtml() {
@@ -816,14 +822,14 @@ function blattZeichnen() {
     $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'chronik' ? 'Chronik deiner Herrschaft' : r === 'buch' ? 'Spielstandbuch' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
     const schluessel = [r, ui.ort, ui.platz, ui.gebiet].join('|'), scroll = schluessel === ui.blattStand ? $('blattInhalt').scrollTop : 0; ui.blattStand = schluessel;
     const html = r === 'bauen' ? bauenHtml() : r === 'krone' ? kroneHtml() : r === 'chronik' ? chronikHtml() : r === 'buch' ? buchHtml() : gebietHtml();
-    $('blattInhalt').innerHTML = html;
+    setzeHtml($('blattInhalt'), html);
     $('blattInhalt').scrollTop = scroll;
   }
   if (teil) {
     const p = (imPosten() ? PO().plaetze : s.plaetze)[ui.auswahl];
     $('teilTitel').textContent = r === 'lager' ? (imPosten() ? 'Lager: ' + D.POSTEN[ui.ort].name : 'Lager') : r === 'haendler' ? 'Wanderhändler' : r === 'stadt' ? ortName(ui.stadtWahl) : r === 'handel' ? 'Handel: ' + D.POSTEN[ui.handelOrt].name : !p ? '' : (p.ah ? D.GEBAEUDE[p.b].name6 : p.ph ? D.GEBAEUDE[p.b].name5 : p.sh ? D.GEBAEUDE[p.b].name4 : p.bh ? D.GEBAEUDE[p.b].name3 : p.fw ? D.GEBAEUDE[p.b].name2 : D.GEBAEUDE[p.b].name);
     const schluessel = [r, ui.ort, ui.auswahl, ui.stadtWahl, ui.handelOrt].join('|'), scroll = schluessel === ui.teilStand ? $('teilInhalt').scrollTop : 0; ui.teilStand = schluessel;
-    $('teilInhalt').innerHTML = r === 'lager' ? (imPosten() ? postenLagerHtml() : lagerHtml()) : r === 'haendler' ? haendlerHtml() : r === 'stadt' ? stadtHtml() : r === 'handel' ? handelHtml(ui.handelOrt) : infoHtml();
+    TEIL.html = r === 'lager' ? (imPosten() ? postenLagerHtml() : lagerHtml()) : r === 'haendler' ? haendlerHtml() : r === 'stadt' ? stadtHtml() : r === 'handel' ? handelHtml(ui.handelOrt) : infoHtml();
     $('teilInhalt').scrollTop = scroll;
   }
 }
@@ -1106,7 +1112,7 @@ async function kontoVerbinden(lokalZeit) {
       if (daten && daten.plaetze && !gesperrt && (!lokalZeit || (daten.gespeichert || 0) > lokalZeit + 1000)) {
         if (lokalZeit) buchSichern('vorher');
         s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
-        ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null;
+        ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
         $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
         willkommen(z); toast('Spielstand aus dem Claude-Konto geladen');
       }
@@ -1166,7 +1172,7 @@ function buchHtml() {
   const ko = konto && kontoBereit, kz = kontoZuletzt;
   let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
     + `<div class="wert"><span>Dieses Handy</span>${lokalFehler ? '<b class="aus">nicht gesichert</b><span>Speicher ist voll</span>' : `<b class="gut">✓ gesichert</b><span>${wann(s.gespeichert || Date.now())}</span>`}</div></div>`;
-  h += `<p class="text">Drei Seiten${ko ? ' im Claude-Konto' : ''}. So kannst du zu einem früheren Stand zurück, z. B. nach einem Fehler.</p>`;
+  h += `<p class="text">Seiten${ko ? ' im Claude-Konto' : ' auf dem Handy'}. So kannst du zu einem früheren Stand zurück, z. B. nach einem Fehler.</p>`;
   for (const k of ['auto', 's1', 's2', 'vorher']) {
     const e = buch[k]; if (k === 'vorher' && !e) continue;
     const titel = k === 's1' || k === 's2' ? BUCH[k] + (e && e.name ? `: „${esc(e.name)}“` : '') : BUCH[k];
@@ -1191,7 +1197,8 @@ function ladenFragen(daten, woher) {
   let i;
   try {
     if (!daten || typeof daten !== 'object' || !daten.plaetze || !Object.keys(daten.plaetze).length || typeof daten.uhr !== 'number') throw new Error('kein Spielstand');
-    const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); S.vorspulen(probe, 10, 5); i = standInfo(probe);
+    const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); if (!Object.values(probe.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus');
+    S.vorspulen(probe, 10, 5); i = standInfo(probe);
   } catch (x) { toast('Spielstand nicht erkannt'); return; }
   dialog('Spielstand laden?', `<p>${esc(woher)}:</p><p><b>${esc(infoText(i))}</b></p><p>Dein jetziger Stand (${esc(infoText(standInfo(s)))}) kommt auf die Seite „Vor dem Laden“. So kannst du es rückgängig machen.</p>`, 'Laden', () => standLaden(daten));
 }
@@ -1199,7 +1206,7 @@ function standLaden(daten) {
   buchSichern('vorher', '');
   const jetzt = Date.now(); daten = JSON.parse(JSON.stringify(daten)); daten.t = jetzt; daten.gespeichert = jetzt;
   s = S.pruefen(daten, jetzt); S.aufholen(s, jetzt); S.sitzungStart(s);
-  ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null;
+  ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
   lokalSpeichern(); kontoSpeichern(); allesNeu(); zentrieren(165, 480);
   toast('Spielstand geladen');
 }
@@ -1212,8 +1219,9 @@ async function standText() {
   } catch (x) { return 'BURGWERK0:' + btoa(unescape(encodeURIComponent(json))); }
 }
 async function textLesen(t) {
-  t = (t || '').replace(/\s+/g, '');
+  t = (t || '').trim();
   if (t.startsWith('{')) return JSON.parse(t);
+  t = t.replace(/\s+/g, '');
   const m = /BURGWERK([01]):([A-Za-z0-9+/=]+)/.exec(t); if (!m) throw new Error('kein Burgwerk-Text');
   const bin = atob(m[2]);
   if (m[1] === '0') return JSON.parse(decodeURIComponent(escape(bin)));
@@ -1254,19 +1262,20 @@ function schleife() {
   const u = s.ueberfall;
   if (u && u.ungelesen > 0 && !ui.kampf && $('dialog').hidden && !document.hidden) {
     if (ui.ort === 'haupt') { ui.kampf = Date.now(); const t = TOR(); zentrieren(t.x, t.y + 10); karteZeichnen(); } else ui.kampf = Date.now() - 4000;
-  } else if (ui.kampf && Date.now() - ui.kampf > 3500) {
+  } else if (ui.kampf && Date.now() - ui.kampf > 3500 && $('dialog').hidden) {
     const neu = u.berichte.slice(0, u.ungelesen); u.ungelesen = 0; ui.kampf = null; karteZeichnen();
-    dialog(neu.length > 1 ? 'Berichte von der Stadtmauer' : (neu[0].sieg ? 'Angriff abgewehrt!' : 'Überfall!'), neu.map(berichtZeile).join('') + (neu.some(b => b.schaden) ? '<p>Beschädigte Betriebe stehen still. Tippe sie an, um sie zu reparieren.</p>' : ''));
+    if (!neu.length) return;
+    dialog(neu.length > 1 ? 'Berichte von der Stadtmauer' : (neu[0].sieg ? 'Angriff abgewehrt!' : 'Überfall!'), neu.slice(0, 3).map(berichtZeile).join('') + (neu.length > 3 ? `<p>… und ${neu.length - 3} weitere Angriffe.</p>` : '') + (neu.some(b => b.schaden) ? '<p>Beschädigte Betriebe stehen still. Tippe sie an, um sie zu reparieren.</p>' : ''));
     lokalSpeichern();
   }
   if (!document.hidden) {
-    const ev = S.ereignisTick(s, dt);
+    const ev = $('dialog').hidden && !ui.kampf ? S.ereignisTick(s, dt) : null;
     if (ev) ereignisZeigen(ev);
     else if (takt % 4 === 0 && $('dialog').hidden && !ui.kampf) jahreszeitMelden();
   }
-  if (takt % 2 === 0) hudZeichnen();
+  if (takt % 2 === 0 && !zeigerUnten) hudZeichnen();
   if (takt % 4 === 2 && $('dialog').hidden) gruendungPruefen();
-  if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte') blattZeichnen(); }
+  if (takt % 4 === 0) { if (kartenSignatur() !== kartenStand) karteZeichnen(); if (ui.reiter !== 'karte' && !zeigerUnten) blattZeichnen(); }
   if (takt % 40 === 0) lokalSpeichern();
   if (takt % 120 === 0) kontoSpeichern();
   if (takt % 240 === 3) buchAuto();
