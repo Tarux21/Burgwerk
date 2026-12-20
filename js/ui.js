@@ -224,7 +224,7 @@ function kartenSignatur() {
   const u = s.ueberfall || {};
   if (ui.ort === 'reich') return JSON.stringify(['reich', ui.stadtWahl, Math.floor(s.uhr / 8), Object.values(s.reich.posten).map(o => [o.karren, o.stufe, o.gruendung ? Math.round(20 * o.gruendung.rest / o.gruendung.gesamt) : -1]), s.rang]);
   if (imPosten()) { const o = PO(); return JSON.stringify([ui.ort, ui.auswahl, ui.setzen, o.stufe, o.gruendung ? Math.round(20 * o.gruendung.rest / o.gruendung.gesamt) : -1, Object.keys(o.plaetze).map(k => { const p = o.plaetze[k]; return [k, p.lvl, p.pause, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, blaseFuerPosten(o, k).length]; }), saisonIndex()]); }
-  return JSON.stringify([ui.ort, Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.sh, p.ph, p.ah, p.kaputt, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
+  return JSON.stringify([ui.ort, ui.auswahl, ui.setzen, Object.keys(s.plaetze).map(id => { const p = s.plaetze[id]; return [id, p.lvl, p.fw, p.bh, p.sh, p.ph, p.ah, p.kaputt, p.bau ? Math.round(20 * p.bau.rest / Math.max(1, p.bau.gesamt)) : -1, p.pause]; }),
     u.kommt ? Math.round(40 * u.kommt.rest / D.CFG.ueberfall.vorwarnung) : -1, !!ui.kampf,
     Object.keys(s.plaetze).map(blaseFuer).map(x => x.length), Object.entries(s.gebiete).map(([k, g]) => [k, g.fertig || Math.round(20 * g.rest / g.gesamt)]), s.rang, z ? 1 : 0, saisonIndex(), !!(s.ereignis && s.ereignis.haendler)]);
 }
@@ -840,7 +840,8 @@ function blattZeichnen() {
     $('teilInhalt').scrollTop = scroll;
   }
 }
-function allesNeu() { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZeichnen(); karteZeichnen(); ansichtSetzen(); }
+// Die Karte (tausende SVG-Teile) nur neu zeichnen, wenn sich an ihr etwas geändert hat
+function allesNeu(karteImmer) { geaendert = true; hudZeichnen(); leisteZeichnen(); blattZeichnen(); if (karteImmer || kartenSignatur() !== kartenStand) karteZeichnen(); ansichtSetzen(); }
 
 // ---------- Reich: Reichskarte und Außenposten ----------
 const imPosten = () => ui.ort !== 'haupt' && ui.ort !== 'reich';
@@ -1109,7 +1110,13 @@ window.addEventListener('storage', e => {
   });
   $('dlgOk').classList.remove('rot'); $('dlgNein').hidden = true;
 });
-let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0, kontoRev = 0, kontoFehler = false;
+let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0, kontoRev = 0, kontoFehler = false, kontoLaeuft = false;
+// Konto-Aufrufe mit Zeitlimit, damit hängende Antworten auffallen statt sich zu stapeln
+const mitZeit = (p, ms = 10000) => Promise.race([p, new Promise((_, nein) => setTimeout(() => nein(new Error('Zeitlimit')), ms))]);
+// Welche Konto-Revision der Handy-Stand zuletzt kannte (für den Vergleich beim Start, unabhängig von der Uhr)
+const LS_REV = 'burgwerk-konto-rev';
+function revMerken() { try { localStorage.setItem(LS_REV, String(kontoRev)); } catch (e) { } }
+function revGemerkt() { try { const n = Number(localStorage.getItem(LS_REV)); return Number.isInteger(n) && n > 0 ? n : 0; } catch (e) { return 0; } }
 // Jedes Gerät (Browser) hat eine eigene Kennung; daran erkennt das Konto, wer zuletzt gespielt hat
 const GERAET = (() => { try { let g = localStorage.getItem('burgwerk-geraet'); if (!g) { g = Math.random().toString(36).slice(2); localStorage.setItem('burgwerk-geraet', g); } return g; } catch (e) { return FENSTER; } })();
 // Verbinden mit Zeitlimit: Antwortet das Konto nicht, läuft das Spiel (mit Buch auf dem Handy) weiter
@@ -1124,7 +1131,7 @@ async function kontoVerbinden(lokalZeit) {
 }
 // Stand aus dem Konto lesen: { daten, zeit } oder null
 async function kontoLesen() {
-  const snap = await konto.get();
+  const snap = await mitZeit(konto.get());
   if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return { daten: null, zeit: 0, rev: 0, geraet: '', sicher: !(snap.metadata && snap.metadata.fromCache) };
   let daten = null, zeit = 0, rev = 0, geraet = ''; try {
     const d = snap.data(); zeit = Number(d && d.gespeichert); if (!Number.isFinite(zeit) || zeit < 0) zeit = 0;
@@ -1137,9 +1144,9 @@ async function kontoLesen() {
 function standUebernehmen(daten, sichern, meldung) {
   try { standPruefen(daten); } catch (e) { return false; }
   if (sichern) buchSichern('vorher'); rettung = false;
-  s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
+  s = S.pruefen(daten, Date.now()); kartenStand = ""; const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
   ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
-  $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
+  $('dialog').hidden = true; lokalSpeichern(); allesNeu(true); zentrieren(165, 480);
   willkommen(z); toast(meldung);
   return true;
 }
@@ -1152,10 +1159,12 @@ async function kontoAbgleich(vergleich) {
   const k = await kontoLesen();
   if (!k.sicher) { konto = null; return; }
   if (kontoBereit) return;
-  const lokal = vergleich.zeit;
-  // Konto gewinnt, wenn es neuer ist als der Handy-Stand, oder wenn das Handy noch keinen Stand hatte
-  if (k.daten && !gesperrt && (!lokal || k.zeit > lokal + 1000)) standUebernehmen(k.daten, !!lokal, 'Spielstand aus dem Claude-Konto geladen');
-  kontoStand = k.zeit; kontoRev = k.rev || 0;
+  const lokal = vergleich.zeit, lokalRev = revGemerkt();
+  // Konto gewinnt, wenn das Handy noch keinen Stand hatte oder das Konto neuer ist: per Revision, wenn das Handy
+  // eine kennt (unabhängig von den Uhren der Geräte), sonst per Speicherzeit
+  const neuer = !lokal || (k.rev && lokalRev ? k.rev > lokalRev : k.zeit > lokal + 1000);
+  if (k.daten && !gesperrt && neuer) standUebernehmen(k.daten, !!lokal, 'Spielstand aus dem Claude-Konto geladen');
+  kontoStand = k.zeit; kontoRev = Math.max(k.rev || 0, neuer ? 0 : lokalRev); revMerken();
   kontoBereit = true;
   buchKontoLaden();
 }
@@ -1167,7 +1176,7 @@ async function kontoPruefen() {
   if (!konto || !kontoBereit || gesperrt) return false;
   const k = await kontoLesen();
   if (!kontoNeuer(k)) return false;
-  kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev);
+  kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev); revMerken();
   if (!standUebernehmen(k.daten, true, 'Spielstand vom anderen Gerät geladen')) return false;
   geraetRuht();
   return true;
@@ -1176,27 +1185,28 @@ function geraetRuht() {
   gesperrt = true;
   dialog('Auf einem anderen Gerät gespielt', '<p>Auf einem anderen Gerät wurde inzwischen weitergespielt. Dieser Stand ist jetzt hier geladen. Dein bisheriger Stand liegt im <b>Spielstandbuch</b> unter „Vor dem Laden“.</p><p>Damit sich die Geräte nicht gegenseitig überschreiben, ruht dieses Gerät.</p>', 'Hier weiterspielen', async () => {
     gesperrt = false;
-    try { const k = await kontoLesen(); if (kontoNeuer(k)) { kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev); standUebernehmen(k.daten, false, 'Neuester Stand geladen'); } } catch (e) { }
+    try { const k = await kontoLesen(); if (kontoNeuer(k)) { kontoStand = k.zeit; kontoRev = Math.max(kontoRev, k.rev); revMerken(); standUebernehmen(k.daten, false, 'Neuester Stand geladen'); } } catch (e) { }
     kontoSchreiben();
   });
   $('dlgOk').classList.remove('rot'); $('dlgNein').hidden = true;
 }
-// Schreiben ohne vorher zu lesen (z. B. beim Verstecken der Seite, wenn keine Zeit mehr bleibt)
+// Schreiben nur nach dem Lesen (kontoSpeichern), damit ein veraltetes Gerät nie einen neueren Stand überschreibt
 async function kontoSchreiben() {
   if (!konto || !kontoBereit || gesperrt) return;
   lokalSpeichern();
   const rev = kontoRev + 1;
-  try { await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert, rev, geraet: GERAET }); kontoRev = Math.max(kontoRev, rev); kontoStand = s.gespeichert; kontoZuletzt = Date.now(); kontoFehler = false; }
+  try { await mitZeit(konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert, rev, geraet: GERAET })); kontoRev = Math.max(kontoRev, rev); revMerken(); kontoStand = s.gespeichert; kontoZuletzt = Date.now(); kontoFehler = false; }
   catch (e) { kontoFehler = true; }
 }
 async function kontoSpeichern() {
-  if (!konto || !kontoBereit || gesperrt) return;
-  try { if (await kontoPruefen()) return; } catch (e) { kontoFehler = true; return; }
-  await kontoSchreiben();
+  if (!konto || !kontoBereit || gesperrt || kontoLaeuft) return;
+  kontoLaeuft = true;
+  try { if (!(await kontoPruefen())) await kontoSchreiben(); } catch (e) { kontoFehler = true; }
+  finally { kontoLaeuft = false; }
 }
 let verstecktSeit = 0;
-window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSchreiben(); });
-document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden) { if (!kontoBereit) kontoVerbinden(s.gespeichert); else kontoPruefen().catch(() => { }); } if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSchreiben(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
+window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSpeichern(); });
+document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden) { if (!kontoBereit) kontoVerbinden(s.gespeichert); else kontoPruefen().catch(() => { }); } if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
 
 
 // ---------- Spielstandbuch: automatische Seite, zwei eigene Seiten, "Vor dem Laden"; dazu Kopieren und Einfügen ----------
@@ -1222,7 +1232,7 @@ async function buchKontoLaden() {
   if (!konto) return;
   for (const k in BUCH) {
     try {
-      const snap = await kontoBuch(k).get(); if (!snap.exists) { if (buch[k] && !(snap.metadata && snap.metadata.fromCache)) buchKontoSchreiben(k); continue; }
+      const snap = await mitZeit(kontoBuch(k).get()); if (!snap.exists) { if (buch[k] && !(snap.metadata && snap.metadata.fromCache)) buchKontoSchreiben(k); continue; }
       const e = buchEintrag(snap.data(), 'konto');
       if (e && (!buch[k] || e.gespeichert >= buch[k].gespeichert)) { buch[k] = e; try { const { ort, ...rest } = e; localStorage.setItem(BUCH_LS + k, JSON.stringify(rest)); } catch (x) { } }
       else if (buch[k] && buch[k].gespeichert > (e.gespeichert || 0)) buchKontoSchreiben(k);
@@ -1232,7 +1242,7 @@ async function buchKontoLaden() {
 }
 async function buchKontoSchreiben(k) {
   const e = buch[k]; if (!konto || !kontoBereit || !e) return;
-  try { await kontoBuch(k).set({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info }); if (buch[k] === e) e.ort = 'konto'; } catch (x) { }
+  try { await mitZeit(kontoBuch(k).set({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info })); if (buch[k] === e) e.ort = 'konto'; } catch (x) { }
   if (ui.reiter === 'buch') blattZeichnen();
 }
 function buchSichern(k, name, stand) {
@@ -1284,7 +1294,7 @@ function standLaden(daten) {
   rettung = false;
   buchSichern('vorher', '');
   const jetzt = Date.now(); daten = JSON.parse(JSON.stringify(daten)); daten.t = jetzt; daten.gespeichert = jetzt;
-  s = S.pruefen(daten, jetzt); S.aufholen(s, jetzt); S.sitzungStart(s);
+  s = S.pruefen(daten, jetzt); kartenStand = ""; S.aufholen(s, jetzt); S.sitzungStart(s);
   ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
   lokalSpeichern(); kontoSpeichern(); allesNeu(); zentrieren(165, 480);
   toast('Spielstand geladen');
@@ -1376,11 +1386,11 @@ function starten(hot) {
   try { roh = localStorage.getItem(LS); } catch (e) { }
   if (hot && hot.s) daten = hot.s; else if (roh) { try { daten = JSON.parse(roh); } catch (e) { kaputt = true; } }
   let z;
-  try { s = S.pruefen(daten, Date.now()); if (daten && !Object.values(s.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus'); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
-  catch (e) { kaputt = true; s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); }
+  try { s = S.pruefen(daten, Date.now()); kartenStand = ""; if (daten && !Object.values(s.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus'); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
+  catch (e) { kaputt = true; s = S.pruefen(null, Date.now()); kartenStand = ""; z = S.aufholen(s, Date.now()); }
   if (kaputt) { try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (e) { } }
   try { S.sitzungStart(s); allesNeu(); }
-  catch (e) { kaputt = true; try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (x) { } s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); S.sitzungStart(s); try { allesNeu(); } catch (x) { } }
+  catch (e) { kaputt = true; try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (x) { } s = S.pruefen(null, Date.now()); kartenStand = ""; z = S.aufholen(s, Date.now()); S.sitzungStart(s); try { allesNeu(); } catch (x) { } }
   zentrieren(165, 480);
   if (!hot || !hot.s) willkommen(z);
   if (kaputt) { rettung = true; dialog('Spielstand beschädigt', '<p>Dein gespeicherter Spielstand ließ sich nicht öffnen. Er wurde aufgehoben und nicht überschrieben.</p><p>Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine Seite. Bis dahin beginnt hier ein neues Spiel.</p>'); }

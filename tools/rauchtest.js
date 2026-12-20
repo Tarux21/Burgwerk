@@ -147,13 +147,14 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
 
   // 14) Zwei Geräte mit gemeinsamem Konto: das zuletzt gespielte gewinnt, das andere ruht; „Hier weiterspielen“ dreht das um
   const gemein = {};
-  async function geraet() {
+  async function geraet(vorher) {
     const c = await browser.newContext({ ...devices['Pixel 7'] });
+    if (vorher) await c.addInitScript(vorher);
     await c.exposeFunction('__dbGet', pfad => gemein[pfad] === undefined ? null : gemein[pfad]);
     await c.exposeFunction('__dbSet', (pfad, v) => { gemein[pfad] = v; });
     const g = await c.newPage(); g.on('pageerror', e => jsFehler.push(e.message));
     await g.addInitScript(() => {
-      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => window.__dbSet(pfad, JSON.parse(JSON.stringify(v))) }) };
+      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => window.__haengSet ? new Promise(() => { }) : window.__dbSet(pfad, JSON.parse(JSON.stringify(v))) }) };
       window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
     });
     await g.goto(URL); await g.waitForTimeout(1500); await zu(g); return g;
@@ -171,6 +172,37 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   await A.evaluate(async () => { await BW.kontoSpeichern(); }); await A.waitForTimeout(300);
   { const x = await A.evaluate(() => [document.getElementById('dlgTitel').textContent, document.getElementById('dialog').hidden, BW.s.gold]); ok(x[0] === 'Auf einem anderen Gerät gespielt' && !x[1], 'Jetzt ruht Gerät A ' + JSON.stringify(x) + ' ' + JSON.stringify({ rev: gemein['data/users/u1/spielstand'].rev })); }
   await A.context().close(); await B.context().close();
+
+  // 15) Veraltetes Gerät geht in den Hintergrund: liest erst, übernimmt und ruht, statt den neueren Stand zu überschreiben
+  for (const k in gemein) delete gemein[k];
+  const C = await geraet(), D2 = await geraet();
+  await C.evaluate(async () => { BW.s.gold = 50000; await BW.kontoSpeichern(); });
+  await D2.evaluate(() => { BW.s.gold = 1000; Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await D2.waitForTimeout(600);
+  ok(JSON.parse(gemein['data/users/u1/spielstand'].stand).gold >= 50000, 'Verstecken überschreibt keinen neueren Stand');
+  ok(await D2.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Auf einem anderen Gerät gespielt', 'Veraltetes Gerät ruht');
+  await C.context().close(); await D2.context().close();
+
+  // 16) Uhr des Handys geht vor: beim Start entscheidet die Revision, nicht die Uhrzeit
+  const alt16 = S.neu(0); alt16.gold = 5; alt16.gespeichert = alt16.t = Date.now() + 86400e3;
+  const kontoStand16 = S.neu(0); kontoStand16.gold = 60000; kontoStand16.gespeichert = kontoStand16.t = Date.now();
+  gemein['data/users/u1/spielstand'] = { stand: JSON.stringify(kontoStand16), gespeichert: kontoStand16.gespeichert, rev: 3, geraet: 'anderes' };
+  const E = await (async () => { const c = await browser.newContext({ ...devices['Pixel 7'] }); await c.exposeFunction('__dbGet', pfad => gemein[pfad] === undefined ? null : gemein[pfad]); await c.exposeFunction('__dbSet', (pfad, v) => { gemein[pfad] = v; });
+    await c.addInitScript(st => { localStorage.setItem('burgwerk-spielstand', st); localStorage.setItem('burgwerk-konto-rev', '1');
+      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => window.__dbSet(pfad, JSON.parse(JSON.stringify(v))) }) };
+      window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null }; }, JSON.stringify(alt16));
+    const g = await c.newPage(); g.on('pageerror', e => jsFehler.push(e.message)); await g.goto(URL); await g.waitForTimeout(1500); return g; })();
+  ok(await E.evaluate(() => BW.s.gold > 59000), 'Neuere Revision gewinnt trotz vorgehender Uhr');
+  ok(await E.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('burgwerk-buch-vorher')).stand).gold < 100), 'Handy-Stand dabei gesichert');
+  await E.context().close();
+
+  // 17) Konto-Schreiben hängt: Zeitlimit, ehrliche Anzeige im Spielstandbuch
+  const F = await geraet();
+  await F.evaluate(() => { window.__haengSet = true; });
+  await F.evaluate(() => BW.kontoSpeichern());
+  await F.evaluate(() => BW.oeffnen('buch')); await F.waitForTimeout(300);
+  ok(await F.evaluate(() => document.getElementById('blatt').textContent.includes('Sicherung fehlgeschlagen')), 'Hängendes Schreiben wird angezeigt');
+  await F.context().close();
 
   ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
   await browser.close();
