@@ -85,7 +85,7 @@ function pruefen(s, jetzt) {
   const zl = (x, d = 0) => Number.isFinite(x) ? x : d, tx = x => typeof x === 'string' ? x.slice(0, 60) : '';
   s.ueberfall.berichte = s.ueberfall.berichte.filter(b => b && typeof b === 'object').slice(0, 10).map(b => {
     const raub = {}; if (b.raub && typeof b.raub === 'object') for (const w in b.raub) if ((WAREN[w] || w === 'gold') && Number.isFinite(b.raub[w])) raub[w] = b.raub[w];
-    return { uhr: zl(b.uhr), art: tx(b.art), name: tx(b.name), staerke: Math.round(zl(b.staerke)), verteidigung: Math.round(zl(b.verteidigung)), sieg: !!b.sieg, raub, schaden: typeof b.schaden === 'string' ? b.schaden : null };
+    return { uhr: zl(b.uhr), art: tx(b.art), name: tx(b.name), staerke: Math.round(zl(b.staerke)), verteidigung: Math.round(zl(b.verteidigung)), sieg: !!b.sieg, raub, schaden: typeof b.schaden === 'string' && PLATZ_IDS.has(b.schaden) ? b.schaden : null };
   });
   if (s.ueberfall.kommt && (typeof s.ueberfall.kommt !== 'object' || !Number.isFinite(s.ueberfall.kommt.rest))) s.ueberfall.kommt = null;
   if (s.ueberfall.kommt) { const k = s.ueberfall.kommt; k.name = tx(k.name); k.art = tx(k.art); k.staerke = Math.round(zl(k.staerke, 15)); }

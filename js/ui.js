@@ -350,7 +350,7 @@ function jahreszeitMelden() {
 function ereignisZeigen(ev) {
   if (!ev) return;
   if (ev.art === 'haendler') { toast('Ein Wanderhändler ist am Markt angekommen'); karteZeichnen(); return; }
-  const pr = Math.round(ev.schutz * 100), ziel = ev.ziel && s.plaetze[ev.ziel], zname = ziel ? (ziel.b === 'huette' ? hausName(ziel) : D.GEBAEUDE[ziel.b].name) : '';
+  const pr = Math.round(ev.schutz * 100), ziel = typeof ev.ziel === 'string' && Object.prototype.hasOwnProperty.call(s.plaetze, ev.ziel) && s.plaetze[ev.ziel], zname = ziel ? (ziel.b === 'huette' ? hausName(ziel) : D.GEBAEUDE[ziel.b].name) : '';
   const schutzBox = [ev.id === 'feuer' ? 'Brandschutz' : ev.id === 'seuche' ? 'Schutz vor Seuchen' : 'Schutz vor Missernte', pr + ' %', ev.schutzName + (pr === 0 ? ' bauen' : pr < 100 ? ' ausbauen' : '')];
   if (ev.abgewendet) {
     const t = { feuer: ['Brand gelöscht!', 'In der Stadt brach ein Feuer aus. Die Feuerwache war rechtzeitig da.'], seuche: ['Seuche abgewendet!', 'Eine Krankheit ging um. Der Heiler hat alle gesund gepflegt.'], missernte: ['Ernte gerettet!', 'Die Felder waren zu trocken. Mit Wasser aus den Brunnen wurde die Ernte gerettet.'] }[ev.id];
@@ -821,7 +821,12 @@ $('teilInhalt').addEventListener('click', e => {
   allesNeu();
 });
 
+// Zeichenfehler im Blatt nie stehen lassen: statt veralteter Ansicht ein Hinweis auf das Spielstandbuch
 function blattZeichnen() {
+  try { blattZeichnenInnen(); }
+  catch (e) { if (ui.reiter === 'buch') throw e; $('blatt').hidden = false; $('teil').hidden = true; $('blattTitel').textContent = 'Etwas stimmt nicht'; if ($('blattInhalt').querySelector('[data-fehler]')) return; $('blattInhalt').innerHTML = '<p class="hinweis" data-fehler="1">Diese Ansicht lässt sich gerade nicht zeigen. Öffne das <b>Spielstandbuch</b>, um eine frühere Seite zu laden.</p><button class="knopf" data-a="buch">Spielstandbuch öffnen</button>'; }
+}
+function blattZeichnenInnen() {
   const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet', 'chronik', 'buch'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
   $('blatt').hidden = !blatt; $('teil').hidden = !teil; document.body.classList.toggle('blattOffen', !!blatt);
   document.body.classList.toggle('geteilt', teil);
@@ -1196,7 +1201,12 @@ async function kontoSchreiben() {
   lokalSpeichern();
   const rev = kontoRev + 1;
   try { await mitZeit(konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert, rev, geraet: GERAET })); kontoRev = Math.max(kontoRev, rev); revMerken(); kontoStand = s.gespeichert; kontoZuletzt = Date.now(); kontoFehler = false; }
-  catch (e) { kontoFehler = true; }
+  catch (e) { kontoFehler = true; return; }
+  // Gegenprobe: Hat ein anderes Gerät im selben Moment geschrieben, gilt dessen Stand; dieses Gerät ruht
+  try {
+    const k = await kontoLesen();
+    if (k.daten && k.geraet && k.geraet !== GERAET && k.rev >= rev && !gesperrt) { kontoStand = k.zeit; kontoRev = k.rev; revMerken(); if (standUebernehmen(k.daten, true, 'Spielstand vom anderen Gerät geladen')) geraetRuht(); }
+  } catch (e) { }
 }
 async function kontoSpeichern() {
   if (!konto || !kontoBereit || gesperrt || kontoLaeuft) return;

@@ -154,7 +154,7 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
     await c.exposeFunction('__dbSet', (pfad, v) => { gemein[pfad] = v; });
     const g = await c.newPage(); g.on('pageerror', e => jsFehler.push(e.message));
     await g.addInitScript(() => {
-      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => window.__haengSet ? new Promise(() => { }) : window.__dbSet(pfad, JSON.parse(JSON.stringify(v))) }) };
+      const db = { doc: pfad => ({ get: async () => { const d = await window.__dbGet(pfad); return { exists: d !== null, data: () => d, metadata: { fromCache: false } }; }, set: async v => { if (window.__haengSet) return new Promise(() => { }); if (window.__verz) await new Promise(r => setTimeout(r, window.__verz)); return window.__dbSet(pfad, JSON.parse(JSON.stringify(v))); } }) };
       window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
     });
     await g.goto(URL); await g.waitForTimeout(1500); await zu(g); return g;
@@ -203,6 +203,25 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   await F.evaluate(() => BW.oeffnen('buch')); await F.waitForTimeout(300);
   ok(await F.evaluate(() => document.getElementById('blatt').textContent.includes('Sicherung fehlgeschlagen')), 'Hängendes Schreiben wird angezeigt');
   await F.context().close();
+
+
+  // 18) Gleichzeitiges Speichern zweier Geräte: danach ruht genau eins, das Konto hält den Stand des anderen
+  for (const k in gemein) delete gemein[k];
+  const G1 = await geraet(), G2 = await geraet();
+  await G1.evaluate(() => { BW.s.gold = 50000; window.__verz = 700; }); await G2.evaluate(() => { BW.s.gold = 7; window.__verz = 700; });
+  await Promise.all([G1.evaluate(() => BW.kontoSpeichern()), G2.evaluate(() => BW.kontoSpeichern())]); await G1.waitForTimeout(300);
+  const ruht = async g => (await g.evaluate(() => document.getElementById('dlgTitel').textContent === 'Auf einem anderen Gerät gespielt' && !document.getElementById('dialog').hidden));
+  const r1 = await ruht(G1), r2 = await ruht(G2), kg = JSON.parse(gemein['data/users/u1/spielstand'].stand).gold;
+  ok(r1 !== r2, 'Genau ein Gerät ruht nach gleichzeitigem Speichern ' + JSON.stringify([r1, r2]));
+  ok(r1 ? kg < 100 : kg > 49000, 'Konto hält den Stand des aktiven Geräts');
+  await G1.context().close(); await G2.context().close();
+
+  // 19) Manipulierter Überfallbericht (Schaden an „constructor“) legt die Krone nicht lahm
+  const kr = S.neu(0); kr.rang = 3; S.pruefen(kr, 0); kr.ueberfall.berichte = [{ uhr: 0, art: 'woelfe', name: 'x', staerke: 1, verteidigung: 1, sieg: false, raub: {}, schaden: 'constructor' }]; kr.ueberfall.ungelesen = 1;
+  p = await seite({ stand: kr }); await zu(p);
+  await p.evaluate(() => BW.oeffnen('krone')); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => document.getElementById('blattTitel').textContent !== 'Etwas stimmt nicht' && document.getElementById('blattInhalt').textContent.length > 50), 'Krone trotz manipuliertem Bericht');
+  await p.context().close();
 
   ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
   await browser.close();
