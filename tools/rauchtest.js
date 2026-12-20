@@ -10,19 +10,19 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
 (async () => {
   const browser = await chromium.launch();
   const jsFehler = [];
-  async function seite({ stand, roh, konto, ctx } = {}) {
+  async function seite({ stand, roh, konto, ctx, haengt } = {}) {
     const c = ctx || await browser.newContext({ ...devices['Pixel 7'], permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await c.newPage();
     p.on('pageerror', e => jsFehler.push(e.message));
-    await p.addInitScript(([stand, roh, konto]) => {
+    await p.addInitScript(([stand, roh, konto, haengt]) => {
       if (roh != null && !sessionStorage.getItem('gesetzt')) { localStorage.setItem('burgwerk-spielstand', roh); sessionStorage.setItem('gesetzt', '1'); }
       if (stand && !sessionStorage.getItem('gesetzt')) { stand.gespeichert = Date.now(); stand.t = Date.now(); localStorage.setItem('burgwerk-spielstand', JSON.stringify(stand)); sessionStorage.setItem('gesetzt', '1'); }
       if (konto) {
         window.__db = konto;
-        const db = { doc: pfad => ({ get: async () => ({ exists: pfad in window.__db, data: () => window.__db[pfad], metadata: { fromCache: false } }), set: async v => { window.__db[pfad] = JSON.parse(JSON.stringify(v)); } }) };
+        const db = { doc: pfad => ({ get: () => haengt ? new Promise(() => { }) : Promise.resolve({ exists: pfad in window.__db, data: () => window.__db[pfad], metadata: { fromCache: false } }), set: async v => { window.__db[pfad] = JSON.parse(JSON.stringify(v)); } }) };
         window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
       }
-    }, [stand, roh, konto]);
+    }, [stand, roh, konto, haengt]);
     await p.goto(URL); await p.waitForTimeout(1500);
     return p;
   }
@@ -81,6 +81,32 @@ const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Burgwerk ist woanders geöffnet', 'Älteres Fenster ruht');
   ok(await p2.evaluate(() => document.getElementById('dialog').hidden || document.getElementById('dlgTitel').textContent !== 'Burgwerk ist woanders geöffnet'), 'Neues Fenster spielt');
+
+  await p.context().close();
+
+  // 7) Zwei Geräte: hat ein anderes Gerät neuer ins Konto gespeichert, wird das übernommen statt überschrieben
+  const einsKonto = S.neu(0); einsKonto.gold = 500; einsKonto.gespeichert = Date.now() - 60000; einsKonto.t = Date.now();
+  p = await seite({ stand: handy, konto: { 'data/users/u1/spielstand': { stand: JSON.stringify(einsKonto), gespeichert: einsKonto.gespeichert } } });
+  await p.waitForTimeout(500); await zu(p);
+  await p.evaluate(() => { const s = JSON.parse(window.__db['data/users/u1/spielstand'].stand); s.gold = 77777; s.gespeichert = Date.now() + 5000; window.__db['data/users/u1/spielstand'] = { stand: JSON.stringify(s), gespeichert: s.gespeichert }; document.dispatchEvent(new Event('visibilitychange')); });
+  await p.waitForTimeout(800);
+  ok(await p.evaluate(() => BW.s.gold > 77000), 'Stand des anderen Geräts übernommen');
+  ok(await p.evaluate(() => JSON.parse(window.__db['data/users/u1/spielstand'].stand).gold > 77000), 'Konto nicht überschrieben');
+  await p.context().close();
+
+  // 8) Konto antwortet nicht: nach dem Zeitlimit entsteht trotzdem die automatische Buchseite
+  p = await seite({ stand: handy, konto: {}, haengt: true });
+  await p.waitForTimeout(8000);
+  ok(await p.evaluate(() => !!localStorage.getItem('burgwerk-buch-auto')), 'Buchseite trotz hängendem Konto');
+  await p.context().close();
+
+  // 9) Eingefügter Text mit __proto__ und fremden Bauplätzen: nichts sickert in Objekte durch
+  p = await seite(); await zu(p);
+  const gift = JSON.stringify(S.neu(0)).replace('"plaetze":{', '"__proto__":{"gold":1},"plaetze":{"__proto__":{"b":"rathaus","lvl":9},"fremd":{"b":"constructor","lvl":1},');
+  await p.evaluate(() => BW.oeffnen('buch')); await p.click('[data-a="einfuegen"]'); await p.fill('#buchText', gift); await p.click('#dlgOk'); await p.waitForTimeout(300);
+  if (await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Spielstand laden?') { await p.click('#dlgOk'); await p.waitForTimeout(400); }
+  ok(await p.evaluate(() => ({}).b === undefined && ({}).gold === undefined && !('fremd' in BW.s.plaetze) && !Object.prototype.hasOwnProperty.call(BW.s.plaetze, '__proto__')), 'Kein __proto__ und keine fremden Plätze');
+  ok(await p.evaluate(() => Object.values(BW.s.plaetze).some(p => p.b === 'rathaus')), 'Spiel läuft weiter');
 
   ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
   await browser.close();

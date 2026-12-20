@@ -18,6 +18,10 @@ function neu(jetzt) {
 function neuesEreignis() { return { sitzung: 0, naechstes: CFG.ereignisse.erstes, haendler: null, haendlerZuletzt: -1e12, effekte: [], festPause: 0, baumeister: false }; }
 
 // Ausbaustufe und Baustelle eines Platzes absichern
+const eigen = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const istBau = b => typeof b === 'string' && eigen(GEBAEUDE, b);
+const PLATZ_IDS = new Set(PLAETZE.map(p => p.id));
+const ERLAUBT = new Set(['gespeichert', 'waffenOk']);
 function platzPruefen(p) {
   const max = maxStufe(p.b); p.lvl = Math.max(GEBAEUDE[p.b].fest ? 1 : 0, Math.min(max, Math.floor(Number.isFinite(p.lvl) ? p.lvl : p.lvl === Infinity ? max : 0)));
   if (p.bau && (typeof p.bau !== 'object' || !Number.isFinite(p.bau.rest) || !Number.isFinite(p.bau.ziel))) p.bau = null;
@@ -33,6 +37,7 @@ function pruefen(s, jetzt) {
   const n = neu(jetzt);
   if (!s || typeof s !== 'object' || !s.plaetze) return n;
   const ohneChronik = !s.chronik || typeof s.chronik !== 'object';
+  for (const k of Object.keys(s)) if (!eigen(n, k) && !ERLAUBT.has(k)) delete s[k]; // Unbekanntes weg (auch __proto__-Schlüssel)
   for (const k in n) if (s[k] === undefined) s[k] = n[k];
   for (const k in n) if (n[k] && typeof n[k] === 'object' && (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]) !== Array.isArray(n[k]))) s[k] = n[k];
   // Alte Spielstände: Die Chronik beginnt jetzt (ohne Vergangenheit)
@@ -66,14 +71,14 @@ function pruefen(s, jetzt) {
   if (!s.reich || typeof s.reich !== 'object') s.reich = { posten: {}, karrenGekauft: 0 };
   if (!s.reich.posten || typeof s.reich.posten !== 'object' || Array.isArray(s.reich.posten)) s.reich.posten = {};
   if (typeof s.reich.karrenGekauft !== 'number') s.reich.karrenGekauft = 0;
-  for (const id in s.reich.posten) if (!POSTEN[id] || !s.reich.posten[id] || typeof s.reich.posten[id] !== 'object') delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
+  for (const id of Object.keys(s.reich.posten)) if (!eigen(POSTEN, id) || !s.reich.posten[id] || typeof s.reich.posten[id] !== 'object') delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
   if (typeof s.gesamt.geliefert !== 'number') s.gesamt.geliefert = 0;
   if (typeof s.gesamt.kosten !== 'number') s.gesamt.kosten = 0;
   if (!s.privilegien || typeof s.privilegien !== 'object') s.privilegien = {};
   for (const id in PRIVILEGIEN) if (typeof s.privilegien[id] !== 'number') s.privilegien[id] = 0;
   if (typeof s.kasseFehlt !== 'number') s.kasseFehlt = 0;
   delete s._offline;
-  for (const id in s.plaetze) if (!s.plaetze[id] || typeof s.plaetze[id] !== 'object' || !GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id]; else platzPruefen(s.plaetze[id]);
+  for (const id of Object.keys(s.plaetze)) if (!PLATZ_IDS.has(id) || !s.plaetze[id] || typeof s.plaetze[id] !== 'object' || !istBau(s.plaetze[id].b)) delete s.plaetze[id]; else platzPruefen(s.plaetze[id]);
   if (!Number.isFinite(s.kalender) || s.kalender < 0) s.kalender = 0;
   if (!Number.isFinite(s.uhr) || s.uhr < 0) s.uhr = 0;
   // Überfall-Berichte und Chronik: nur erwartete Felder und Typen (sie werden als Text angezeigt)
@@ -87,7 +92,7 @@ function pruefen(s, jetzt) {
   s.chronik.eintraege = s.chronik.eintraege.filter(e => e && typeof e === 'object').map(e => ({ art: tx(e.art), rang: Math.max(0, Math.min(RAENGE.length - 1, Math.floor(zl(e.rang)))), uhr: zl(e.uhr), ...(e.titel !== undefined ? { titel: tx(e.titel) } : {}), ...(e.sterne !== undefined ? { sterne: zl(e.sterne) } : {}) }));
   zahlenBegrenzen(s);
   if (!s.gebiete || typeof s.gebiete !== 'object') s.gebiete = {};
-  for (const id in s.gebiete) if (!s.gebiete[id] || typeof s.gebiete[id] !== 'object' || !GEBIETE[id]) delete s.gebiete[id];
+  for (const id of Object.keys(s.gebiete)) if (!eigen(GEBIETE, id) || !s.gebiete[id] || typeof s.gebiete[id] !== 'object') delete s.gebiete[id];
   s.v = CFG.version;
   return s;
 }
@@ -649,7 +654,7 @@ function postenPruefen(o, id) {
   if (typeof o.karren !== 'number') o.karren = 1;
   if (typeof o.zufrieden !== 'number') o.zufrieden = 0.5;
   o.zufrieden = Math.max(0, Math.min(1, o.zufrieden)); o.stufe = Math.max(1, Math.min(5, Math.floor(o.stufe) || 1)); o.karren = Math.max(0, Math.min(99, Math.floor(o.karren) || 0));
-  for (const pid in o.plaetze) { const p = o.plaetze[pid]; if (!p || typeof p !== 'object' || !GEBAEUDE[p.b]) delete o.plaetze[pid]; else platzPruefen(p); }
+  for (const pid of Object.keys(o.plaetze)) { const p = o.plaetze[pid]; if (!POSTEN[id].plaetze.some(x => x.id === pid) || !p || typeof p !== 'object' || !istBau(p.b)) delete o.plaetze[pid]; else platzPruefen(p); }
   return o;
 }
 const posten = (s, id) => s.reich && s.reich.posten[id];

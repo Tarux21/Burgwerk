@@ -80,6 +80,8 @@ h3{font:400 17px "Lilita One",sans-serif;margin:12px 0 4px}
 @keyframes rauch{to{transform:translateY(-6px);opacity:.2}}
 .rauch{animation:rauch 2.5s ease-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.puls,.rauch,.blatt,.blase{animation:none}}
+/* Dauer-Animationen der Karte ruhen, solange ein Finger liegt oder ein Blatt die Karte verdeckt */
+body.ruhe .rauch,body.ruhe .blase,body.blattOffen #karte .rauch,body.blattOffen #karte .blase{animation-play-state:paused}
 /* Phase 2: Warnungen, Ketten, Listen */
 .chip.warn{background:#ffd6c9;color:var(--rot)}
 p.text.warnung{color:var(--rot)}

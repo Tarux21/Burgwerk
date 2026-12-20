@@ -268,8 +268,12 @@ function gebietTippen(id) {
 // Nur neu zeichnen, wenn sich etwas geändert hat (sonst gehen Tipps verloren)
 function setzeHtml(el, h) { if (el._html === h) return; el._html = h; el.innerHTML = h; }
 let zeigerUnten = false;
-document.addEventListener('pointerdown', () => { zeigerUnten = true; }, true);
-for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => setTimeout(() => { zeigerUnten = false; }, 60), true);
+// Während der Finger liegt: Zeichnen und Dauer-Animationen ruhen lassen, damit Tippen und Ziehen flüssig bleiben
+document.addEventListener('pointerdown', () => { zeigerUnten = true; document.body.classList.add('ruhe'); }, true);
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => setTimeout(() => { zeigerUnten = false; document.body.classList.remove('ruhe'); }, 60), true);
+// Nach jedem Tippen bald speichern, nicht erst beim nächsten Takt
+let speichernBald = 0;
+document.addEventListener('click', () => { clearTimeout(speichernBald); speichernBald = setTimeout(() => { if (!gesperrt) lokalSpeichern(); }, 300); }, true);
 const HUD = { set html(h) { setzeHtml($('hud'), h); } }, TEIL = { set html(h) { setzeHtml($('teilInhalt'), h); } };
 function hudZeichnen() {
   if (ui.ort === 'reich') { HUD.html = `<span class="chip zurueck" data-hud="zurueck">‹ ${esc(ortName(ui.stadt || 'haupt'))}</span><span class="chip">${ico('gold')}${zahl(s.gold)}</span><span class="chip">${ico('karren')}${Object.values(s.reich.posten).reduce((a, o) => a + o.karren, 0)} Karren</span>`; return; }
@@ -819,7 +823,7 @@ $('teilInhalt').addEventListener('click', e => {
 
 function blattZeichnen() {
   const r = ui.reiter, blatt = ['bauen', 'krone', 'gebiet', 'chronik', 'buch'].includes(r), teil = ['lager', 'info', 'haendler', 'stadt', 'handel'].includes(r);
-  $('blatt').hidden = !blatt; $('teil').hidden = !teil;
+  $('blatt').hidden = !blatt; $('teil').hidden = !teil; document.body.classList.toggle('blattOffen', !!blatt);
   document.body.classList.toggle('geteilt', teil);
   if (blatt) {
     $('blattTitel').textContent = r === 'bauen' ? 'Bauen' : r === 'krone' ? 'Krone' : r === 'chronik' ? 'Chronik deiner Herrschaft' : r === 'buch' ? 'Spielstandbuch' : r === 'gebiet' ? D.GEBIETE[ui.gebiet].name + ' erkunden' : 'Reich';
@@ -1099,42 +1103,65 @@ window.addEventListener('storage', e => {
   dialog('Burgwerk ist woanders geöffnet', '<p>Du spielst gerade in einem anderen Fenster weiter. Damit sich die Spielstände nicht gegenseitig überschreiben, ruht dieses Fenster.</p>', 'Hier weiterspielen', () => location.reload());
   $('dlgOk').classList.remove('rot');
 });
-let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0;
+let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0, kontoStand = 0;
+// Verbinden mit Zeitlimit: Antwortet das Konto nicht, läuft das Spiel (mit Buch auf dem Handy) weiter
 async function kontoVerbinden(lokalZeit) {
   if (verbindet || kontoBereit) return; verbindet = true;
-  try { await kontoAbgleich(lokalZeit); } catch (e) { }
-  verbindet = false; abgleich = true;
+  const vergleich = { zeit: lokalZeit };
+  const lauf = kontoAbgleich(vergleich).catch(() => { });
+  await Promise.race([lauf, new Promise(r => setTimeout(r, 8000))]);
+  vergleich.zeit = null; // kommt die Antwort später, zählt der Stand von dann
+  abgleich = true; buchAuto();
+  lauf.then(() => { verbindet = false; });
 }
-async function kontoAbgleich(lokalZeit) {
-  {
-    const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
-    if (!db || !user) return;
-    const id = await user.id(); if (!id) return;
-    const doc = db.doc('data/users/' + id + '/spielstand');
-    const snap = await doc.get();
-    konto = doc; kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
-    if (snap.exists) {
-      let daten = null; try { const d = snap.data(); daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
-      // Konto gewinnt, wenn es neuer ist als der Handy-Stand beim Start, oder wenn das Handy noch keinen Stand hatte
-      if (daten && daten.plaetze && !gesperrt && (!lokalZeit || (daten.gespeichert || 0) > lokalZeit + 1000)) {
-        if (lokalZeit) buchSichern('vorher'); rettung = false;
-        s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
-        ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
-        $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
-        willkommen(z); toast('Spielstand aus dem Claude-Konto geladen');
-      }
-      kontoBereit = true;
-      buchKontoLaden();
-    } else if (!(snap.metadata && snap.metadata.fromCache)) { kontoBereit = true; buchKontoLaden(); }
-  }
+// Stand aus dem Konto lesen: { daten, zeit } oder null
+async function kontoLesen() {
+  const snap = await konto.get();
+  if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return { daten: null, zeit: 0, sicher: !(snap.metadata && snap.metadata.fromCache) };
+  let daten = null, zeit = 0; try { const d = snap.data(); zeit = (d && d.gespeichert) || 0; daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
+  return { daten, zeit, sicher: true };
+}
+// Einen fremden Stand übernehmen (Konto): vorher den eigenen auf „Vor dem Laden“ sichern
+function standUebernehmen(daten, sichern, meldung) {
+  try { standPruefen(daten); } catch (e) { return false; }
+  if (sichern) buchSichern('vorher'); rettung = false;
+  s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
+  ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
+  $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
+  willkommen(z); toast(meldung);
+  return true;
+}
+async function kontoAbgleich(vergleich) {
+  const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
+  if (!db || !user) return;
+  const id = await user.id(); if (!id) return;
+  konto = db.doc('data/users/' + id + '/spielstand'); kontoBuch = k => db.doc('data/users/' + id + '/buch_' + k);
+  const k = await kontoLesen();
+  if (!k.sicher) { konto = null; return; }
+  const lokal = vergleich.zeit === null ? s.gespeichert : vergleich.zeit;
+  // Konto gewinnt, wenn es neuer ist als der Handy-Stand, oder wenn das Handy noch keinen Stand hatte
+  if (k.daten && !gesperrt && (!lokal || k.zeit > lokal + 1000)) standUebernehmen(k.daten, !!lokal, 'Spielstand aus dem Claude-Konto geladen');
+  kontoStand = k.zeit;
+  kontoBereit = true;
+  buchKontoLaden();
+}
+// Vor dem Schreiben prüfen, ob ein anderes Gerät inzwischen gespeichert hat; dann dessen Stand übernehmen
+async function kontoPruefen() {
+  if (!konto || !kontoBereit || gesperrt) return false;
+  const k = await kontoLesen();
+  if (k.daten && k.zeit > kontoStand + 1000) { kontoStand = k.zeit; return standUebernehmen(k.daten, true, 'Neuerer Spielstand von einem anderen Gerät geladen'); }
+  return false;
 }
 async function kontoSpeichern() {
   if (!konto || !kontoBereit || gesperrt) return;
-  try { lokalSpeichern(); await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert }); kontoZuletzt = Date.now(); } catch (e) { }
+  try {
+    if (await kontoPruefen()) return;
+    lokalSpeichern(); await konto.set({ stand: JSON.stringify(s), gespeichert: s.gespeichert }); kontoStand = s.gespeichert; kontoZuletzt = Date.now();
+  } catch (e) { }
 }
 let verstecktSeit = 0;
 window.addEventListener('pagehide', () => { lokalSpeichern(); kontoSpeichern(); });
-document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden && !kontoBereit) kontoVerbinden(s.gespeichert); if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
+document.addEventListener('visibilitychange', () => { if (gesperrt) return; if (!document.hidden) { if (!kontoBereit) kontoVerbinden(s.gespeichert); else kontoPruefen().catch(() => { }); } if (document.hidden) { verstecktSeit = Date.now(); lokalSpeichern(); kontoSpeichern(); } else { const z = S.aufholen(s, Date.now()); if (Date.now() - verstecktSeit > D.CFG.ereignisse.neueSitzung * 1000) S.sitzungStart(s); willkommen(z); allesNeu(); } });
 
 
 // ---------- Spielstandbuch: automatische Seite, zwei eigene Seiten, "Vor dem Laden"; dazu Kopieren und Einfügen ----------
@@ -1199,13 +1226,16 @@ function buchSeiteSichern(k) {
   $('dlgOk').classList.remove('rot');
 }
 function buchSeiteLaden(k) { const e = buch[k]; if (!e) return; try { ladenFragen(JSON.parse(e.stand), BUCH[k] + (e.name ? ` „${e.name}“` : '')); } catch (x) { toast('Seite ist beschädigt'); } }
+// Probelauf: wirft, wenn der Stand unbrauchbar ist; sonst die geprüfte Kopie
+function standPruefen(daten) {
+  if (!daten || typeof daten !== 'object' || !daten.plaetze || typeof daten.plaetze !== 'object' || typeof daten.uhr !== 'number') throw new Error('kein Spielstand');
+  if (JSON.stringify(daten).length > 300000) throw new Error('zu groß');
+  const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); if (!Object.values(probe.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus');
+  S.vorspulen(probe, 60, 5); if (![probe.gold, probe.zufrieden, ...Object.values(probe.waren)].every(Number.isFinite)) throw new Error('kaputte Zahlen');
+  return probe;
+}
 function ladenFragen(daten, woher) {
-  let i;
-  try {
-    if (!daten || typeof daten !== 'object' || !daten.plaetze || !Object.keys(daten.plaetze).length || typeof daten.uhr !== 'number') throw new Error('kein Spielstand');
-    const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); if (!Object.values(probe.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus');
-    S.vorspulen(probe, 60, 5); if (![probe.gold, probe.zufrieden, ...Object.values(probe.waren)].every(Number.isFinite)) throw new Error('kaputte Zahlen'); i = standInfo(probe);
-  } catch (x) { toast('Spielstand nicht erkannt'); return; }
+  let i; try { i = standInfo(standPruefen(daten)); } catch (x) { toast('Spielstand nicht erkannt'); return; }
   dialog('Spielstand laden?', `<p>${esc(woher)}:</p><p><b>${esc(infoText(i))}</b></p><p>Dein jetziger Stand (${esc(infoText(standInfo(s)))}) kommt auf die Seite „Vor dem Laden“. So kannst du es rückgängig machen.</p>`, 'Laden', () => standLaden(daten));
 }
 function standLaden(daten) {
@@ -1226,7 +1256,7 @@ async function standText() {
   } catch (x) { return 'BURGWERK0:' + btoa(unescape(encodeURIComponent(json))); }
 }
 async function textLesen(t) {
-  t = (t || '').trim();
+  t = (t || '').trim(); if (t.length > 400000) throw new Error('zu lang');
   if (t.startsWith('{')) return JSON.parse(t);
   t = t.replace(/\s+/g, '');
   const m = /BURGWERK([01]):([A-Za-z0-9+/=]+)/.exec(t); if (!m) throw new Error('kein Burgwerk-Text');
@@ -1251,10 +1281,11 @@ function textEinfuegen() {
 
 // ---------- Hauptschleife ----------
 let letzte = Date.now(), takt = 0;
-let schleifenFehler = 0;
+let schleifenFehler = 0, schleifeGemeldet = false;
 function schleife() {
-  try { schleifeInnen(); schleifenFehler = 0; }
-  catch (e) { if (++schleifenFehler === 8) dialog('Etwas stimmt nicht', '<p>Das Spiel kommt gerade nicht weiter. Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine frühere Seite.</p>'); }
+  // Fehler zählen langsam ab: auch Fehler mit guten Takten dazwischen fallen auf
+  try { schleifeInnen(); schleifenFehler = Math.max(0, schleifenFehler - 0.02); }
+  catch (e) { schleifenFehler++; if (schleifenFehler >= 8 && !schleifeGemeldet) { schleifeGemeldet = true; dialog('Etwas stimmt nicht', '<p>Das Spiel kommt gerade nicht weiter. Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine frühere Seite.</p>'); } }
 }
 function schleifeInnen() {
   if (gesperrt) return;
@@ -1302,8 +1333,9 @@ function starten(hot) {
   try { s = S.pruefen(daten, Date.now()); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
   catch (e) { kaputt = true; s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); }
   if (kaputt) { try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (e) { } }
-  S.sitzungStart(s);
-  allesNeu(); zentrieren(165, 480);
+  try { S.sitzungStart(s); allesNeu(); }
+  catch (e) { kaputt = true; try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (x) { } s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); S.sitzungStart(s); try { allesNeu(); } catch (x) { } }
+  zentrieren(165, 480);
   if (!hot || !hot.s) willkommen(z);
   if (kaputt) { rettung = true; dialog('Spielstand beschädigt', '<p>Dein gespeicherter Spielstand ließ sich nicht öffnen. Er wurde aufgehoben und nicht überschrieben.</p><p>Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine Seite. Bis dahin beginnt hier ein neues Spiel.</p>'); }
   else if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');

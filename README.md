@@ -18,7 +18,7 @@ Mittelalterliches Aufbauspiel fürs Handy (Browser, hochkant, Antippen). Plan: `
 
 ## Speichern
 
-Automatisch im Handy-Browser und, auf claude.ai, im Claude-Konto. Offline läuft die Siedlung bis zu 8 Stunden weiter.
+Automatisch im Handy-Browser und, auf claude.ai, im Claude-Konto. Offline läuft die Siedlung bis zu 12 Stunden weiter.
 
 ## Stand
 
