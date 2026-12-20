@@ -438,5 +438,29 @@ ok(ab.waren.holz === S.lagerPlatz(ab), 'Erstattung nur bis Lager voll');
   const alt = JSON.parse(JSON.stringify(gb)); delete alt.privilegien; delete alt.kasseFehlt; delete alt.gesamt.kosten;
   const neuS = S.pruefen(alt, 0); ok(neuS.privilegien.stapelrecht === 0 && neuS.kasseFehlt === 0 && neuS.gesamt.kosten === 0, 'Migration Kasse und Privilegien');
 }
+
+// Robustheit: zufällig beschädigte Spielstände dürfen weder abstürzen noch NaN erzeugen
+{
+  let z = 7; const zuf = () => (z = (z * 16807) % 2147483647) / 2147483647;
+  const basis = S.neu(0); basis.rang = 6; S.pruefen(basis, 0); basis.reich.posten.fischerdorf = { plaetze: { a1: { b: 'kate', lvl: 1 } } }; S.pruefen(basis, 0);
+  basis.ueberfall.berichte = [{ uhr: 1, art: 'woelfe', name: 'Wölfe', staerke: 10, verteidigung: 20, sieg: true, raub: {} }];
+  const pfade = o => { const r = []; (function lauf(x, p, t) { if (t > 4 || !x || typeof x !== 'object') return; for (const k in x) { r.push(p.concat(k)); lauf(x[k], p.concat(k), t + 1); } })(o, [], 0); return r; };
+  const werte = [null, undefined, 'x', -1, 1e308, -1e308, NaN, Infinity, {}, [], true, '<img src=x onerror=alert(1)>'];
+  let abst = 0, nan = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = JSON.parse(JSON.stringify(basis)), ps = pfade(x), pf = ps[Math.floor(zuf() * ps.length)];
+    let o = x; for (const k of pf.slice(0, -1)) o = o[k]; o[pf[pf.length - 1]] = werte[Math.floor(zuf() * werte.length)];
+    try {
+      const st = S.pruefen(x, 0); S.vorspulen(st, 120, 10); S.auftrag(st); S.dynastieAuftrag(st); S.rekorde(st);
+      const zahlen = [st.gold, st.zufrieden, st.uhr, ...Object.values(st.waren)];
+      for (const o2 of Object.values(st.reich.posten)) zahlen.push(o2.zufrieden, ...Object.values(o2.waren));
+      if (!zahlen.every(Number.isFinite)) { nan++; if (nan < 3) console.log('  NaN bei', pf.join('.'), JSON.stringify(o[pf[pf.length - 1]])); }
+      if (st.ueberfall.berichte.some(b => typeof b.staerke !== 'number' || typeof b.verteidigung !== 'number')) nan++;
+    } catch (e) { abst++; if (abst < 3) console.log('  Absturz bei', pf.join('.'), e.message); }
+  }
+  ok(abst === 0 && nan === 0, `Beschädigte Stände: ${abst} Abstürze, ${nan} mit NaN`);
+  const k = JSON.parse(JSON.stringify(basis)); k.plaetze.rathaus.lvl = Infinity; k.kalender = -1e9; k.gold = '100';
+  const kp = S.pruefen(k, 0); ok(kp.plaetze.rathaus.lvl === 1 && kp.kalender === 0 && Number.isFinite(kp.gold), 'Stufe, Kalender und Gold abgesichert');
+}
 console.log(fehler ? fehler + ' Fehler' : 'Selbsttest OK');
 process.exit(fehler ? 1 : 0);

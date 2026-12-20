@@ -13,6 +13,7 @@ Mittelalterliches Aufbauspiel fürs Handy (Browser, hochkant, Antippen). Plan: `
 ## Prüfen
 
 - `node tools/test.js`: Selbsttest der Logik, muss „Selbsttest OK“ zeigen
+- `node tools/rauchtest.js`: Rauchtest im Browser (Playwright): Reiter, Spielstandbuch, Kopieren/Einfügen, beschädigte Stände, Claude-Konto, zweites Fenster; muss „Rauchtest OK“ zeigen
 - `node tools/balance.js [Minuten] [-v] [-g] [--rang=N]`: Bot spielt bis zum angegebenen Rang und misst die Zeit bis zu den Aufträgen der Krone (`-v` zeigt jeden Zug, `-g` das Gold-Protokoll)
 
 ## Speichern

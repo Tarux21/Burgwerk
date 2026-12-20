@@ -1,0 +1,89 @@
+// Rauchtest im Browser (Handy-Ansicht): node tools/rauchtest.js  → „Rauchtest OK“
+// Braucht Playwright mit Chromium. Prüft Reiter, Spielstandbuch, Kopieren/Einfügen,
+// beschädigte Stände, Claude-Konto-Abgleich und die Sperre für zweite Fenster.
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
+let fehler = 0;
+const ok = (b, t) => { if (!b) { fehler++; console.log('FEHLER: ' + t); } };
+
+(async () => {
+  const browser = await chromium.launch();
+  const jsFehler = [];
+  async function seite({ stand, roh, konto, ctx } = {}) {
+    const c = ctx || await browser.newContext({ ...devices['Pixel 7'], permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await c.newPage();
+    p.on('pageerror', e => jsFehler.push(e.message));
+    await p.addInitScript(([stand, roh, konto]) => {
+      if (roh != null && !sessionStorage.getItem('gesetzt')) { localStorage.setItem('burgwerk-spielstand', roh); sessionStorage.setItem('gesetzt', '1'); }
+      if (stand && !sessionStorage.getItem('gesetzt')) { stand.gespeichert = Date.now(); stand.t = Date.now(); localStorage.setItem('burgwerk-spielstand', JSON.stringify(stand)); sessionStorage.setItem('gesetzt', '1'); }
+      if (konto) {
+        window.__db = konto;
+        const db = { doc: pfad => ({ get: async () => ({ exists: pfad in window.__db, data: () => window.__db[pfad], metadata: { fromCache: false } }), set: async v => { window.__db[pfad] = JSON.parse(JSON.stringify(v)); } }) };
+        window.claude = { use: async n => n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null };
+      }
+    }, [stand, roh, konto]);
+    await p.goto(URL); await p.waitForTimeout(1500);
+    return p;
+  }
+  const zu = p => p.evaluate(() => { document.getElementById('dialog').hidden = true; const t = document.getElementById('titelkarte'); if (t) t.remove(); });
+
+  // 1) Neues Spiel: alle Reiter öffnen sich, automatische Buchseite entsteht auch ohne Konto
+  let p = await seite();
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Willkommen in Burgwerk!', 'Begrüßung im neuen Spiel');
+  await zu(p);
+  for (const r of ['bauen', 'lager', 'krone', 'chronik', 'buch', 'karte']) {
+    await p.evaluate(r => BW.oeffnen(r), r); await p.waitForTimeout(150);
+    ok(await p.evaluate(() => BW.ui.reiter) === r, 'Reiter ' + r);
+  }
+  ok(await p.evaluate(() => !!localStorage.getItem('burgwerk-buch-auto')), 'Automatische Buchseite ohne Konto');
+
+  // 2) Kopieren und Einfügen: hin und zurück
+  await p.evaluate(() => { BW.s.gold = 12345; BW.oeffnen('buch'); });
+  await p.click('[data-a="kopieren"]'); await p.waitForTimeout(400);
+  const text = await p.evaluate(() => navigator.clipboard.readText());
+  ok(text.startsWith('BURGWERK1:'), 'Kopierter Text');
+  await p.evaluate(() => { BW.s.gold = 1; });
+  await p.click('[data-a="einfuegen"]'); await p.fill('#buchText', text); await p.click('#dlgOk'); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Spielstand laden?', 'Rückfrage vor dem Laden');
+  await p.click('#dlgOk'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => BW.s.gold > 12000), 'Stand aus Text geladen');
+  ok(await p.evaluate(() => !!localStorage.getItem('burgwerk-buch-vorher')), 'Seite „Vor dem Laden“ angelegt');
+  await p.evaluate(() => BW.oeffnen('buch')); await p.click('[data-a="einfuegen"]'); await p.fill('#buchText', '{"plaetze":{"x":{"b":"gibtsnicht"}},"uhr":1}'); await p.click('#dlgOk'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => document.getElementById('toast').textContent) === 'Spielstand nicht erkannt', 'Unbrauchbarer Text abgelehnt');
+  await p.context().close();
+
+  // 3) Eingefügte Texte werden nie als HTML ausgeführt
+  const boese = JSON.parse(JSON.stringify(await (async () => { const S = require('../js/spiel.js'); const s = S.neu(0); s.rang = 3; S.pruefen(s, 0); return s; })()));
+  boese.ueberfall.berichte = [{ uhr: 0, art: 'woelfe', name: '<img src=x onerror="window.__xss=1">', staerke: '<img src=x onerror="window.__xss=1">', verteidigung: 1, sieg: true, raub: {} }];
+  p = await seite({ stand: boese }); await zu(p);
+  await p.evaluate(() => BW.oeffnen('krone')); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => window.__xss === undefined), 'Kein eingeschleuster Code');
+  await p.context().close();
+
+  // 4) Beschädigter Speicher wird gesichert statt überschrieben
+  p = await seite({ roh: '{kaputt' });
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Spielstand beschädigt', 'Hinweis bei beschädigtem Stand');
+  ok(await p.evaluate(() => localStorage.getItem('burgwerk-spielstand-beschaedigt')) === '{kaputt', 'Beschädigter Stand aufgehoben');
+  await p.context().close();
+
+  // 5) Claude-Konto: neuerer Konto-Stand gewinnt, der Handy-Stand kommt auf „Vor dem Laden“
+  const S = require('../js/spiel.js');
+  const handy = S.neu(0); handy.gold = 111;
+  const imKonto = S.neu(0); imKonto.gold = 99999; imKonto.gespeichert = Date.now() + 60000; imKonto.t = Date.now();
+  p = await seite({ stand: handy, konto: { 'data/users/u1/spielstand': { stand: JSON.stringify(imKonto), gespeichert: imKonto.gespeichert } } });
+  await p.waitForTimeout(800);
+  ok(await p.evaluate(() => BW.s.gold > 99000), 'Neuerer Konto-Stand geladen');
+  ok(await p.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('burgwerk-buch-vorher')).stand).gold < 1000), 'Handy-Stand gesichert');
+
+  // 6) Zweites Fenster: das ältere ruht
+  const p2 = await seite({ ctx: p.context() });
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.getElementById('dlgTitel').textContent) === 'Burgwerk ist woanders geöffnet', 'Älteres Fenster ruht');
+  ok(await p2.evaluate(() => document.getElementById('dialog').hidden || document.getElementById('dlgTitel').textContent !== 'Burgwerk ist woanders geöffnet'), 'Neues Fenster spielt');
+
+  ok(jsFehler.length === 0, 'JS-Fehler: ' + jsFehler.join(' | '));
+  await browser.close();
+  console.log(fehler ? fehler + ' Fehler' : 'Rauchtest OK');
+  process.exit(fehler ? 1 : 0);
+})();

@@ -563,7 +563,7 @@ function kroneHtml() {
 function berichtZeile(b) {
   const raub = Object.entries(b.raub || {}).map(([w, n]) => `${zahl(n)} ${esc(warenName(w))}`).join(', ');
   const schaden = b.schaden && s.plaetze[b.schaden] ? D.GEBAEUDE[s.plaetze[b.schaden].b].name : null;
-  return `<div class="item bericht${b.sieg ? '' : ' verloren'}"><span>${ico(b.sieg ? 'schild' : 'angriff')}<b>${esc(b.name)} ${b.sieg ? 'abgewehrt' : 'nicht abgewehrt'}</b><small>Angriff ${b.staerke} gegen Verteidigung ${b.verteidigung} · vor ${dauer(s.uhr - b.uhr)}${raub ? '<br>Geraubt: ' + raub : ''}${schaden ? '<br>Beschädigt: ' + esc(schaden) : ''}</small></span></div>`;
+  return `<div class="item bericht${b.sieg ? '' : ' verloren'}"><span>${ico(b.sieg ? 'schild' : 'angriff')}<b>${esc(b.name)} ${b.sieg ? 'abgewehrt' : 'nicht abgewehrt'}</b><small>Angriff ${zahl(b.staerke)} gegen Verteidigung ${zahl(b.verteidigung)} · vor ${dauer(s.uhr - b.uhr)}${raub ? '<br>Geraubt: ' + raub : ''}${schaden ? '<br>Beschädigt: ' + esc(schaden) : ''}</small></span></div>`;
 }
 function verteidigungHtml() {
   const v = S.verteidigungTeile(s), ges = S.verteidigung(s), u = s.ueberfall;
@@ -708,7 +708,7 @@ function infoHtml() {
   else if (g.arbeiter && p.lvl > 0) { const a = r.arbeit[id] || { hat: 0, bedarf: 0 }; h += `<div class="wert"><span>Arbeiter</span><b>${a.hat} / ${a.bedarf}</b></div><div class="wert"><span>${esc(D.WAREN[g.ware].name)}</span><b>+${komma((z && z.proBetrieb[id]) || 0)}</b><span>pro Minute</span></div>`; }
   if (g.einwohner && p.lvl > 0) { const R0 = S.rang(s), nx = p.ah ? null : p.ph ? (R0.haus5 ? ['Adelshof', g.einwohner6] : null) : p.sh ? (R0.haus4 ? ['Patrizierhaus', g.einwohner5] : null) : p.bh ? (R0.haus3 ? ['Steinhaus', g.einwohner4] : null) : p.fw ? (R0.haus2 ? ['Bürgerhaus', g.einwohner3] : null) : ['Fachwerkhaus', g.einwohner2]; h += `<div class="wert"><span>Bewohner</span><b>${S.hausEinwohner(p)}</b>${nx ? `<span>als ${nx[0]} ${nx[1][p.lvl - 1]}</span>` : ''}</div>`; }
   if (g.versorgt && p.lvl > 0) h += `<div class="wert"><span>Versorgt</span><b>${g.versorgt[p.lvl - 1]}</b><span>Einwohner</span></div><div class="wert"><span>Ganze Stadt</span><b>${zahl(S.dienst(s, g.dienst))} / ${r.ew}</b><span>versorgt / Einwohner</span></div>`;
-  if (g.platzLager) h += `<div class="wert"><span>Platz pro Ware</span><b>${zahl(g.platzLager[p.lvl - 1])}</b></div>`;
+  if (g.platzLager) h += `<div class="wert"><span>Platz pro Ware</span><b>${zahl(S.lagerPlatz(s))}</b></div>`;
   if (g.dienst === 'feuer' && p.lvl > 0) h += `<div class="wert"><span>Brandschutz</span><b>${Math.round(S.schutz(s, 'feuer') * 100)} %</b><span>ganze Stadt</span></div>`;
   h += '</div>';
   if (p.b === 'rathaus') h += kasseHtml() + privilegHtml() + festHtml() + schutzHtml();
@@ -1084,7 +1084,7 @@ function aufstieg() {
 
 // ---------- Speichern: Handy-Browser sofort, Claude-Konto wenn verfügbar ----------
 function lokalLaden() { try { return JSON.parse(localStorage.getItem(LS)); } catch (e) { return null; } }
-let lokalFehler = false, gesperrt = false, abgleich = false, verbindet = false;
+let rettung = false, lokalFehler = false, gesperrt = false, abgleich = false, verbindet = false;
 function lokalSpeichern() {
   if (gesperrt) return;
   const alt = s.gespeichert;
@@ -1102,7 +1102,11 @@ window.addEventListener('storage', e => {
 let kontoBuch = null, konto = null, kontoBereit = false, kontoZuletzt = 0;
 async function kontoVerbinden(lokalZeit) {
   if (verbindet || kontoBereit) return; verbindet = true;
-  try {
+  try { await kontoAbgleich(lokalZeit); } catch (e) { }
+  verbindet = false; abgleich = true;
+}
+async function kontoAbgleich(lokalZeit) {
+  {
     const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
     if (!db || !user) return;
     const id = await user.id(); if (!id) return;
@@ -1113,7 +1117,7 @@ async function kontoVerbinden(lokalZeit) {
       let daten = null; try { const d = snap.data(); daten = d && d.stand ? JSON.parse(d.stand) : null; } catch (x) { }
       // Konto gewinnt, wenn es neuer ist als der Handy-Stand beim Start, oder wenn das Handy noch keinen Stand hatte
       if (daten && daten.plaetze && !gesperrt && (!lokalZeit || (daten.gespeichert || 0) > lokalZeit + 1000)) {
-        if (lokalZeit) buchSichern('vorher');
+        if (lokalZeit) buchSichern('vorher'); rettung = false;
         s = S.pruefen(daten, Date.now()); const z = S.aufholen(s, Date.now()); S.sitzungStart(s);
         ui.ort = 'haupt'; ui.reiter = 'karte'; ui.platz = null; ui.auswahl = null; ui.gebiet = null; gruendungStand = null; ui.kampf = null;
         $('dialog').hidden = true; lokalSpeichern(); allesNeu(); zentrieren(165, 480);
@@ -1122,8 +1126,7 @@ async function kontoVerbinden(lokalZeit) {
       kontoBereit = true;
       buchKontoLaden();
     } else if (!(snap.metadata && snap.metadata.fromCache)) { kontoBereit = true; buchKontoLaden(); }
-  } catch (e) { }
-  verbindet = false; abgleich = true;
+  }
 }
 async function kontoSpeichern() {
   if (!konto || !kontoBereit || gesperrt) return;
@@ -1170,7 +1173,7 @@ function buchSichern(k, name, stand) {
   try { localStorage.setItem(BUCH_LS + k, JSON.stringify({ name: e.name, stand: e.stand, gespeichert: e.gespeichert, info: e.info })); } catch (x) { }
   buchKontoSchreiben(k);
 }
-function buchAuto() { if (!abgleich || gesperrt) return; if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
+function buchAuto() { if (!abgleich || gesperrt || rettung) return; if (!buch.auto || Date.now() - buch.auto.gespeichert >= 3600e3) buchSichern('auto'); }
 function buchHtml() {
   const ko = konto && kontoBereit, kz = kontoZuletzt;
   let h = `<div class="werte"><div class="wert"><span>Claude-Konto</span>${ko ? (kz ? `<b class="gut">✓ gesichert</b><span>${wann(kz)}</span>` : `<b class="gut">✓ verbunden</b><span>sichert alle paar Minuten</span>`) : `<b class="aus">nicht erreichbar</b><span>Seiten liegen nur auf dem Handy</span>`}</div>`
@@ -1201,11 +1204,12 @@ function ladenFragen(daten, woher) {
   try {
     if (!daten || typeof daten !== 'object' || !daten.plaetze || !Object.keys(daten.plaetze).length || typeof daten.uhr !== 'number') throw new Error('kein Spielstand');
     const probe = S.pruefen(JSON.parse(JSON.stringify(daten)), Date.now()); if (!Object.values(probe.plaetze).some(p => p.b === 'rathaus')) throw new Error('ohne Rathaus');
-    S.vorspulen(probe, 10, 5); i = standInfo(probe);
+    S.vorspulen(probe, 60, 5); if (![probe.gold, probe.zufrieden, ...Object.values(probe.waren)].every(Number.isFinite)) throw new Error('kaputte Zahlen'); i = standInfo(probe);
   } catch (x) { toast('Spielstand nicht erkannt'); return; }
   dialog('Spielstand laden?', `<p>${esc(woher)}:</p><p><b>${esc(infoText(i))}</b></p><p>Dein jetziger Stand (${esc(infoText(standInfo(s)))}) kommt auf die Seite „Vor dem Laden“. So kannst du es rückgängig machen.</p>`, 'Laden', () => standLaden(daten));
 }
 function standLaden(daten) {
+  rettung = false;
   buchSichern('vorher', '');
   const jetzt = Date.now(); daten = JSON.parse(JSON.stringify(daten)); daten.t = jetzt; daten.gespeichert = jetzt;
   s = S.pruefen(daten, jetzt); S.aufholen(s, jetzt); S.sitzungStart(s);
@@ -1247,7 +1251,12 @@ function textEinfuegen() {
 
 // ---------- Hauptschleife ----------
 let letzte = Date.now(), takt = 0;
+let schleifenFehler = 0;
 function schleife() {
+  try { schleifeInnen(); schleifenFehler = 0; }
+  catch (e) { if (++schleifenFehler === 8) dialog('Etwas stimmt nicht', '<p>Das Spiel kommt gerade nicht weiter. Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine frühere Seite.</p>'); }
+}
+function schleifeInnen() {
   if (gesperrt) return;
   const jetzt = Date.now(), roh = (jetzt - letzte) / 1000;
   letzte = jetzt;
@@ -1285,13 +1294,20 @@ function schleife() {
 }
 
 function starten(hot) {
-  s = S.pruefen(hot && hot.s ? hot.s : lokalLaden(), Date.now());
-  const z = S.aufholen(s, Date.now());
+  // Beschädigten Stand nicht überschreiben: Rohtext sichern und Hinweis zeigen
+  let roh = null, daten = null, kaputt = false;
+  try { roh = localStorage.getItem(LS); } catch (e) { }
+  if (hot && hot.s) daten = hot.s; else if (roh) { try { daten = JSON.parse(roh); } catch (e) { kaputt = true; } }
+  let z;
+  try { s = S.pruefen(daten, Date.now()); z = S.aufholen(s, Date.now()); S.vorspulen(JSON.parse(JSON.stringify(s)), 5, 5); }
+  catch (e) { kaputt = true; s = S.pruefen(null, Date.now()); z = S.aufholen(s, Date.now()); }
+  if (kaputt) { try { localStorage.setItem(LS + '-beschaedigt', roh || ''); } catch (e) { } }
   S.sitzungStart(s);
   allesNeu(); zentrieren(165, 480);
   if (!hot || !hot.s) willkommen(z);
-  if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
-  const lokalZeit = (lokalLaden() || {}).gespeichert || 0;
+  if (kaputt) { rettung = true; dialog('Spielstand beschädigt', '<p>Dein gespeicherter Spielstand ließ sich nicht öffnen. Er wurde aufgehoben und nicht überschrieben.</p><p>Öffne in der <b>Krone</b> das <b>Spielstandbuch</b> und lade eine Seite. Bis dahin beginnt hier ein neues Spiel.</p>'); }
+  else if (!lokalLaden()) dialog('Willkommen in Burgwerk!', '<p>Du bist Bürgermeister einer frisch gegründeten Siedlung. Tippe auf einen freien Bauplatz <b>(+)</b> und baue zuerst einen <b>Holzfäller</b> am Wald.</p><p>Später versorgst du deine Siedler mit Fleisch und Wasser, damit sie zufrieden sind und Steuern zahlen.</p>');
+  const lokalZeit = kaputt ? 0 : (lokalLaden() || {}).gespeichert || 0;
   try { localStorage.setItem(LS_FENSTER, FENSTER + ':' + Date.now()); } catch (e) { }
   lokalSpeichern();
   setInterval(schleife, 250);

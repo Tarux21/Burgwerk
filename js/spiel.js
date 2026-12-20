@@ -17,12 +17,24 @@ function neu(jetzt) {
 
 function neuesEreignis() { return { sitzung: 0, naechstes: CFG.ereignisse.erstes, haendler: null, haendlerZuletzt: -1e12, effekte: [], festPause: 0, baumeister: false }; }
 
+// Ausbaustufe und Baustelle eines Platzes absichern
+function platzPruefen(p) {
+  const max = maxStufe(p.b); p.lvl = Math.max(GEBAEUDE[p.b].fest ? 1 : 0, Math.min(max, Math.floor(Number.isFinite(p.lvl) ? p.lvl : p.lvl === Infinity ? max : 0)));
+  if (p.bau && (typeof p.bau !== 'object' || !Number.isFinite(p.bau.rest) || !Number.isFinite(p.bau.ziel))) p.bau = null;
+  if (p.bau) { p.bau.ziel = Math.max(1, Math.min(max, Math.floor(p.bau.ziel))); if (!Number.isFinite(p.bau.gesamt) || p.bau.gesamt <= 0) p.bau.gesamt = Math.max(1, p.bau.rest); }
+}
+// Alle Zahlen im Stand endlich und in vernünftiger Größe halten
+function zahlenBegrenzen(o, tiefe = 0) {
+  if (tiefe > 8 || !o || typeof o !== 'object') return;
+  for (const k in o) { const v = o[k]; if (typeof v === 'number') { if (!Number.isFinite(v)) o[k] = 0; else if (Math.abs(v) > 1e15) o[k] = Math.sign(v) * 1e15; } else if (v && typeof v === 'object') zahlenBegrenzen(v, tiefe + 1); }
+}
 // Alte Spielstände auf den neuen Stand bringen
 function pruefen(s, jetzt) {
   const n = neu(jetzt);
   if (!s || typeof s !== 'object' || !s.plaetze) return n;
   const ohneChronik = !s.chronik || typeof s.chronik !== 'object';
   for (const k in n) if (s[k] === undefined) s[k] = n[k];
+  for (const k in n) if (n[k] && typeof n[k] === 'object' && (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]) !== Array.isArray(n[k]))) s[k] = n[k];
   // Alte Spielstände: Die Chronik beginnt jetzt (ohne Vergangenheit)
   if (ohneChronik) s.chronik = chronikNeu(s, 'beginn');
   if (!s.waren) s.waren = {};
@@ -43,6 +55,7 @@ function pruefen(s, jetzt) {
   { const r = chronikNeu(s, 'beginn').rekorde; if (!s.chronik.rekorde || typeof s.chronik.rekorde !== 'object') s.chronik.rekorde = r; for (const k in r) if (!Number.isFinite(s.chronik.rekorde[k])) s.chronik.rekorde[k] = r[k]; }
   if (s.dynastie && (typeof s.dynastie !== 'object' || !Number.isFinite(s.dynastie.nr) || !s.dynastie.start || typeof s.dynastie.start !== 'object')) s.dynastie = dynastieNeu(s, 1, (s.dynastie && Number.isFinite(s.dynastie.sterne)) ? s.dynastie.sterne : 0);
   if (s.dynastie && !Number.isFinite(s.dynastie.sterne)) s.dynastie.sterne = 0;
+  if (s.dynastie) { s.dynastie.nr = Math.max(1, Math.min(10000, Math.floor(s.dynastie.nr))); s.dynastie.sterne = Math.max(0, Math.min(10000, Math.floor(s.dynastie.sterne))); }
   if (s.rang >= CFG.dynastie.ab && !s.dynastie) s.dynastie = dynastieNeu(s, 1, 0);
   if (typeof s.uhr !== 'number') s.uhr = 0;
   if (typeof s.zufall !== 'number') s.zufall = 12345;
@@ -50,16 +63,29 @@ function pruefen(s, jetzt) {
   if (!s.gemeldet || typeof s.gemeldet !== 'object') s.gemeldet = { vor: -1, beginn: -1 };
   if (!s.ereignis || typeof s.ereignis !== 'object') s.ereignis = neuesEreignis();
   { const e = neuesEreignis(); for (const k in e) if (s.ereignis[k] === undefined) s.ereignis[k] = e[k]; if (!Array.isArray(s.ereignis.effekte)) s.ereignis.effekte = []; }
-  if (!s.reich || typeof s.reich !== 'object' || !s.reich.posten) s.reich = { posten: {}, karrenGekauft: 0 };
+  if (!s.reich || typeof s.reich !== 'object') s.reich = { posten: {}, karrenGekauft: 0 };
+  if (!s.reich.posten || typeof s.reich.posten !== 'object' || Array.isArray(s.reich.posten)) s.reich.posten = {};
   if (typeof s.reich.karrenGekauft !== 'number') s.reich.karrenGekauft = 0;
-  for (const id in s.reich.posten) if (!POSTEN[id]) delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
+  for (const id in s.reich.posten) if (!POSTEN[id] || !s.reich.posten[id] || typeof s.reich.posten[id] !== 'object') delete s.reich.posten[id]; else postenPruefen(s.reich.posten[id], id);
   if (typeof s.gesamt.geliefert !== 'number') s.gesamt.geliefert = 0;
   if (typeof s.gesamt.kosten !== 'number') s.gesamt.kosten = 0;
   if (!s.privilegien || typeof s.privilegien !== 'object') s.privilegien = {};
   for (const id in PRIVILEGIEN) if (typeof s.privilegien[id] !== 'number') s.privilegien[id] = 0;
   if (typeof s.kasseFehlt !== 'number') s.kasseFehlt = 0;
   delete s._offline;
-  for (const id in s.plaetze) if (!s.plaetze[id] || typeof s.plaetze[id] !== 'object' || !GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id];
+  for (const id in s.plaetze) if (!s.plaetze[id] || typeof s.plaetze[id] !== 'object' || !GEBAEUDE[s.plaetze[id].b]) delete s.plaetze[id]; else platzPruefen(s.plaetze[id]);
+  if (!Number.isFinite(s.kalender) || s.kalender < 0) s.kalender = 0;
+  if (!Number.isFinite(s.uhr) || s.uhr < 0) s.uhr = 0;
+  // Überfall-Berichte und Chronik: nur erwartete Felder und Typen (sie werden als Text angezeigt)
+  const zl = (x, d = 0) => Number.isFinite(x) ? x : d, tx = x => typeof x === 'string' ? x.slice(0, 60) : '';
+  s.ueberfall.berichte = s.ueberfall.berichte.filter(b => b && typeof b === 'object').slice(0, 10).map(b => {
+    const raub = {}; if (b.raub && typeof b.raub === 'object') for (const w in b.raub) if ((WAREN[w] || w === 'gold') && Number.isFinite(b.raub[w])) raub[w] = b.raub[w];
+    return { uhr: zl(b.uhr), art: tx(b.art), name: tx(b.name), staerke: Math.round(zl(b.staerke)), verteidigung: Math.round(zl(b.verteidigung)), sieg: !!b.sieg, raub, schaden: typeof b.schaden === 'string' ? b.schaden : null };
+  });
+  if (s.ueberfall.kommt && (typeof s.ueberfall.kommt !== 'object' || !Number.isFinite(s.ueberfall.kommt.rest))) s.ueberfall.kommt = null;
+  if (s.ueberfall.kommt) { const k = s.ueberfall.kommt; k.name = tx(k.name); k.art = tx(k.art); k.staerke = Math.round(zl(k.staerke, 15)); }
+  s.chronik.eintraege = s.chronik.eintraege.filter(e => e && typeof e === 'object').map(e => ({ art: tx(e.art), rang: Math.max(0, Math.min(RAENGE.length - 1, Math.floor(zl(e.rang)))), uhr: zl(e.uhr), ...(e.titel !== undefined ? { titel: tx(e.titel) } : {}), ...(e.sterne !== undefined ? { sterne: zl(e.sterne) } : {}) }));
+  zahlenBegrenzen(s);
   if (!s.gebiete || typeof s.gebiete !== 'object') s.gebiete = {};
   for (const id in s.gebiete) if (!s.gebiete[id] || typeof s.gebiete[id] !== 'object' || !GEBIETE[id]) delete s.gebiete[id];
   s.v = CFG.version;
@@ -612,16 +638,18 @@ function fest(s, id) {
 const RC = CFG.reich;
 function postenPruefen(o, id) {
   const P = POSTEN[id];
-  if (!o.plaetze) o.plaetze = {};
-  if (!o.waren) o.waren = {};
+  if (!o.plaetze || typeof o.plaetze !== 'object') o.plaetze = {};
+  if (!o.waren || typeof o.waren !== 'object') o.waren = {};
   for (const w of [P.ware, P.ware2, 'brot', 'werkzeug']) if (w && typeof o.waren[w] !== 'number') o.waren[w] = 0;
-  if (!o.handel) o.handel = {};
-  if (!o.gesamt) o.gesamt = { geliefert: 0 };
+  for (const w in o.waren) o.waren[w] = Math.max(0, Math.min(1e9, Number.isFinite(o.waren[w]) ? o.waren[w] : 0));
+  if (!o.handel || typeof o.handel !== 'object') o.handel = {};
+  if (!o.gesamt || typeof o.gesamt !== 'object') o.gesamt = { geliefert: 0 };
   if (typeof o.gesamt.geliefert !== 'number') o.gesamt.geliefert = 0;
   if (typeof o.stufe !== 'number') o.stufe = 1;
   if (typeof o.karren !== 'number') o.karren = 1;
   if (typeof o.zufrieden !== 'number') o.zufrieden = 0.5;
-  for (const pid in o.plaetze) if (!GEBAEUDE[o.plaetze[pid].b]) delete o.plaetze[pid];
+  o.zufrieden = Math.max(0, Math.min(1, o.zufrieden)); o.stufe = Math.max(1, Math.min(5, Math.floor(o.stufe) || 1)); o.karren = Math.max(0, Math.min(99, Math.floor(o.karren) || 0));
+  for (const pid in o.plaetze) { const p = o.plaetze[pid]; if (!p || typeof p !== 'object' || !GEBAEUDE[p.b]) delete o.plaetze[pid]; else platzPruefen(p); }
   return o;
 }
 const posten = (s, id) => s.reich && s.reich.posten[id];
@@ -893,7 +921,7 @@ function aufholen(s, jetzt) {
   const zeit = Math.min(weg, max);
   const vorher = { gold: s.gold, ...s.waren };
   s._offline = 0;
-  vorspulen(s, zeit, 10);
+  vorspulen(s, zeit, 30); // größere Schritte: gleiches Ergebnis, schnellerer Start
   delete s._offline;
   s.t = jetzt;
   const plus = { gold: s.gold - vorher.gold }; for (const w in WAREN) plus[w] = s.waren[w] - vorher[w];
